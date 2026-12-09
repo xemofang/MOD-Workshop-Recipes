@@ -1,0 +1,184 @@
+[信息]
+名称 = 侦察兵全武器专项
+分类 = 职业与装备
+说明 = 调节侦察兵全部6款主副武器（GK2、M1000、DRAK-25、应急霰弹枪、朱可夫、尼桑卡 X-80 “闪电鲨” 战术弩）核心与特殊机制数值
+
+[扫描]
+自动扫描 = true
+目录 = FSD\Content\WeaponsNTools
+包含前缀 = WPN_AssaultRifle.uasset, WPN_M1000.uasset, WPN_PlasmaCarbine.uasset, WPN_SawedOffShotgun.uasset, WPN_DualMPs.uasset, WPN_Crossbow.uasset
+默认筛选 = 
+
+[名称映射]
+wpn_assaultrifle = “深核”GK2 突击步枪 (侦察兵主武器)
+wpn_m1000 = M1000 经典步枪 (侦察兵主武器)
+wpn_plasmacarbine = DRAK-25 电浆卡宾枪 (侦察兵主武器)
+wpn_sawedoffshotgun = 应急霰弹枪 (侦察兵副武器)
+wpn_dualmps = “朱可夫”NUK17 双持冲锋枪 (侦察兵副武器)
+wpn_crossbow = 尼桑卡 X-80 “闪电鲨” 战术弩 (侦察兵副武器)
+
+[参数]
+max_ammo = text | 最大备弹量 | 
+clip_size = text | 弹匣容量 | 
+rate_of_fire = text | 基础射速 | 
+reload_dur = text | 换弹耗时 | 
+damage = text | 单发基础伤害 | 
+stagger_chance = text | 命中硬直概率 | 
+stagger_wp_only = select:继承原版,true,false | 仅弱点触发硬直 | 继承原版
+spread_per_shot = text | 单发子弹散布增量 | 
+max_spread = text | 最大准星散布上限 | 
+spread_recovery = text | 准星散布恢复速度 | 
+hv_spread = text | 水平与垂直散布角度 | 
+charge_speed = text | 集中瞄准蓄力速度 | 
+no_grav_dur = text | 空中集中零重力时间 | 
+focus_move_rate = text | 集中瞄准移动速度系数 | 
+charge_recoil = text | 集中射击后坐力倍率 | 
+focus_fear_rng = text | 集中击杀恐惧扩散范围 | 
+cooldown_rate = text | 自然散热冷却速率 | 
+cooldown_delay = text | 停火散热前摇延迟 | 
+unjam_dur = text | 过热强制排热耗时 | 
+overheat_dmg = text | 过热自爆范围伤害 | 
+overheat_rad = text | 过热自爆范围半径 | 
+bullets_per_shot = text | 单发弹丸数量 | 
+jump_force = text | 特殊粉末起跳反冲推力 | 
+shock_dmg = text | 枪口近身冲击波伤害 | 
+shock_rad = text | 枪口冲击波作用半径 | 
+shock_armor = text | 冲击波破甲伤害倍率 | 
+shot_cost = text | 每次射击耗弹数 | 
+wp_mult = text | 弱点暴击伤害倍率 | 
+stagger_dur = text | 命中硬直持续时间 | 
+switch_time = text | 切换常规与特殊箭耗时 | 
+volley_angle = text | 多箭齐射散射夹角 |
+[脚本]
+_SPEC = [
+    ("max_ammo", ["MaxAmmo"], "最大备弹量上限", {"wpn_assaultrifle", "wpn_m1000", "wpn_sawedoffshotgun", "wpn_dualmps", "wpn_crossbow"}, "IntPropertyData", "int"),
+    ("clip_size", ["ClipSize"], "弹匣 / 电池 / 装填槽容量", {"wpn_assaultrifle", "wpn_m1000", "wpn_plasmacarbine", "wpn_sawedoffshotgun", "wpn_dualmps", "wpn_crossbow"}, "IntPropertyData", "int"),
+    ("rate_of_fire", ["RateOfFire"], "基础射速 (发/秒)", {"wpn_assaultrifle", "wpn_m1000", "wpn_plasmacarbine", "wpn_sawedoffshotgun", "wpn_dualmps", "wpn_crossbow"}, "FloatPropertyData", "float"),
+    ("reload_dur", ["ReloadDuration"], "换弹 / 上弦耗时 (秒)", {"wpn_assaultrifle", "wpn_m1000", "wpn_sawedoffshotgun", "wpn_dualmps", "wpn_crossbow"}, "FloatPropertyData", "float"),
+    ("damage", ["Damage"], "单发 / 单颗弹丸基础伤害", {"wpn_assaultrifle", "wpn_m1000", "wpn_sawedoffshotgun", "wpn_dualmps"}, "FloatPropertyData", "float"),
+    ("stagger_chance", ["StaggerChance"], "命中硬直概率 (0~1)", {"wpn_assaultrifle"}, "FloatPropertyData", "float"),
+    ("stagger_wp_only", ["StaggerOnlyOnWeakpointHit"], "仅弱点命中触发硬直", {"wpn_assaultrifle"}, "BoolPropertyData", "bool"),
+    ("spread_per_shot", ["SpreadPerShot"], "单发子弹散布增量", {"wpn_assaultrifle", "wpn_m1000"}, "FloatPropertyData", "float"),
+    ("max_spread", ["MaxSpread"], "最大准星散布上限", {"wpn_assaultrifle", "wpn_dualmps"}, "FloatPropertyData", "float"),
+    ("spread_recovery", ["SpreadRecoveryPerSecond"], "准星散布恢复速度", {"wpn_assaultrifle"}, "FloatPropertyData", "float"),
+    ("hv_spread", ["MaxHorizontalSpread", "MaxVerticalSpread", "HorizontalSpread", "VerticalSpread"], "水平与垂直散布角度", {"wpn_plasmacarbine", "wpn_sawedoffshotgun", "wpn_dualmps"}, "FloatPropertyData", "float"),
+    ("charge_speed", ["ChargeSpeed"], "集中瞄准蓄力速度", {"wpn_m1000"}, "FloatPropertyData", "float"),
+    ("no_grav_dur", ["NoGravityOnFocusDuration"], "空中集中零重力悬浮时间", {"wpn_m1000"}, "FloatPropertyData", "float"),
+    ("focus_move_rate", ["MovementRateWhileUsing"], "集中瞄准移动速度系数", {"wpn_m1000"}, "FloatPropertyData", "float"),
+    ("charge_recoil", ["ChargeRecoilMult"], "集中射击后坐力倍率", {"wpn_m1000"}, "FloatPropertyData", "float"),
+    ("focus_fear_rng", ["AimedWeakspotKilLRange", "AimedWeakspotKillRange"], "集中击杀恐惧扩散范围", {"wpn_m1000"}, "FloatPropertyData", "float"),
+    ("cooldown_rate", ["CooldownRate"], "自然散热冷却速率", {"wpn_plasmacarbine"}, "FloatPropertyData", "float"),
+    ("cooldown_delay", ["ManualCooldownDelay"], "停火散热前摇延迟 (秒)", {"wpn_plasmacarbine"}, "FloatPropertyData", "float"),
+    ("unjam_dur", ["UnjamDuration"], "过热强制排热耗时 (秒)", {"wpn_plasmacarbine"}, "FloatPropertyData", "float"),
+    ("overheat_dmg", ["OverheatAoEMaxDMG", "RadialDamage"], "过热自爆范围伤害", {"wpn_plasmacarbine"}, "FloatPropertyData", "float"),
+    ("overheat_rad", ["OverheatAoEDamageRadius", "DamageRadius", "MaxDamageRadius"], "过热自爆范围半径", {"wpn_plasmacarbine"}, "FloatPropertyData", "float"),
+    ("bullets_per_shot", ["BulletsPerShot"], "单发弹丸数量", {"wpn_sawedoffshotgun"}, "IntPropertyData", "int"),
+    ("jump_force", ["ShotgunJumpForce"], "特殊粉末起跳反冲推力", {"wpn_sawedoffshotgun"}, "FloatPropertyData", "float"),
+    ("shock_dmg", ["RadialDamage"], "枪口近身冲击波伤害", {"wpn_sawedoffshotgun"}, "FloatPropertyData", "float"),
+    ("shock_rad", ["DamageRadius", "MaxDamageRadius"], "枪口冲击波作用半径", {"wpn_sawedoffshotgun"}, "FloatPropertyData", "float"),
+    ("shock_armor", ["ArmorDamageMultiplier"], "冲击波破甲伤害倍率", {"wpn_sawedoffshotgun"}, "FloatPropertyData", "float"),
+    ("shot_cost", ["ShotCost"], "每次射击耗弹数", {"wpn_dualmps"}, "IntPropertyData", "int"),
+    ("wp_mult", ["WeakpointDamageMultiplier"], "弱点伤害倍率", {"wpn_dualmps"}, "FloatPropertyData", "float"),
+    ("stagger_dur", ["StaggerDuration"], "命中硬直持续时间 (秒)", {"wpn_dualmps"}, "FloatPropertyData", "float"),
+    ("switch_time", ["SwitchTime", "SwitchTimeCof"], "切换常规/特殊箭耗时", {"wpn_crossbow"}, "FloatPropertyData", "float"),
+    ("volley_angle", ["ExtraShotAngleDifference"], "多箭齐射散射夹角", {"wpn_crossbow"}, "FloatPropertyData", "float"),
+]
+
+def _stem_of(fn):
+    return os.path.splitext(os.path.basename(fn))[0].lower()
+
+def _fmt_v(v, kind):
+    if kind == "bool": return "true" if bool(v) else "false"
+    if kind == "int": return str(int(round(float(v))))
+    return f"{round(float(v), 4):g}"
+
+def _parse_v(raw_s, kind):
+    s = raw_s.strip().lower()
+    if kind == "bool":
+        if s in ("true", "1", "yes", "on", "是"): return True
+        if s in ("false", "0", "no", "off", "否"): return False
+        raise ValueError("bool")
+    return int(round(float(s))) if kind == "int" else round(float(s), 4)
+def _scan_weapon(jd, stem):
+    found = {}
+    active = [s for s in _SPEC if stem in s[3]]
+    prop_lookup = {}
+    for pk, prop_list, _, _, _, kind in active:
+        for pn in prop_list:
+            prop_lookup.setdefault(pn, []).append((pk, kind))
+    for ei, ex in enumerate(jd.get("Exports") or [], 1):
+        obj_nm = str(ex.get("ObjectName", "")).strip()
+        def _walk(nd):
+            if isinstance(nd, dict):
+                nm = nd.get("Name")
+                if nm in prop_lookup and "Value" in nd:
+                    val = nd["Value"]
+                    for pk, kind in prop_lookup[nm]:
+                        ok_t = isinstance(val, bool) if kind == "bool" else (isinstance(val, (int, float)) and not isinstance(val, bool))
+                        if ok_t:
+                            found.setdefault(pk, []).append((ei, obj_nm, nm, val))
+                for k, v in nd.items():
+                    if k != "Name": _walk(v)
+            elif isinstance(nd, list):
+                for it in nd: _walk(it)
+        _walk(ex.get("Data") or [])
+    return found
+
+def preview(api):
+    stem = _stem_of(api.filename)
+    found = _scan_weapon(api.json, stem)
+    act_k, det, hits = set(), {}, []
+    for pk, prop_list, cn_lbl, stems, _, kind in _SPEC:
+        if stem not in stems: continue
+        act_k.add(pk)
+        if pk in found:
+            _, _, prop_nm, orig_v = found[pk][0]
+            vs = _fmt_v(orig_v, kind)
+            det[pk] = vs
+            api.set_placeholder(pk, f"原版: {vs}")
+            hits.append(f"• {cn_lbl} ({prop_nm}) = {vs}")
+        else:
+            api.set_placeholder(pk, "原版: 未显式存储(继承父类)")
+            hits.append(f"• {cn_lbl} ({prop_list[0]}) = 未显式存储")
+    return act_k, det, hits
+
+def run(api):
+    ok_cnt = 0
+    for idx, (rel_p, src_fp) in enumerate(api.targets, 1):
+        bn = os.path.basename(src_fp); stem = _stem_of(bn)
+        jd = api.load_json(src_fp)
+        if not isinstance(jd, dict): api.log(f"  ❌ 解析失败: {bn}"); continue
+        exps = jd.get("Exports") or []
+        cdo_i, cdo_e = next(((i, e) for i, e in enumerate(exps, 1) if str(e.get("ObjectName", "")).startswith("Default__")), (1, exps[0] if exps else {}))
+        cdo_nm = str(cdo_e.get("ObjectName", "")).strip()
+        found, by_exp = _scan_weapon(jd, stem), {}
+        for pk, prop_list, cn_lbl, stems, u_type, kind in _SPEC:
+            if stem not in stems: continue
+            raw_s = str(api.params.get(pk, "")).strip()
+            if raw_s == "继承原版": raw_s = ""
+            if raw_s == "":
+                if pk in found:
+                    for ei, obj_nm, prop_nm, orig_v in found[pk]:
+                        vs = _fmt_v(orig_v, kind)
+                        by_exp.setdefault((ei, obj_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": vs, "new_val": vs, "obj_name": obj_nm})
+                else:
+                    for prop_nm in prop_list:
+                        by_exp.setdefault((cdo_i, cdo_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": "", "new_val": "<新版已删除>", "obj_name": cdo_nm})
+                continue
+            try: nv = _parse_v(raw_s, kind)
+            except ValueError: api.log(f"  ⚠ 跳过非法数值 [{cn_lbl}]: {raw_s}"); continue
+            nvs = _fmt_v(nv, kind)
+            if pk in found:
+                for ei, obj_nm, prop_nm, orig_v in found[pk]:
+                    ovs = _fmt_v(orig_v, kind)
+                    if ovs != nvs:
+                        by_exp.setdefault((ei, obj_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": ovs, "new_val": nvs, "obj_name": obj_nm})
+            else:
+                for prop_nm in prop_list:
+                    raw_nd = {"$type": f"UAssetAPI.PropertyTypes.Objects.{u_type}, UAssetAPI", "Name": prop_nm, "ArrayIndex": 0, "IsZero": False, "PropertyTagFlags": "None", "PropertyTypeName": None, "PropertyGuid": None, "Value": nv}
+                    by_exp.setdefault((cdo_i, cdo_nm), []).append({"kind": "special", "sp_action": "ADD_PROP", "row_idx": -1, "prop": prop_nm, "new_val": nvs, "raw_new": raw_nd, "obj_name": cdo_nm})
+        if not by_exp: api.log(f"  ⚠ 跳过 {bn}: 所有参数均与原版一致，无需写入"); continue
+        if all(api.patch_file(rel_p, src_fp, ops, tier=1, exp_idx=ei, obj_name=obj_nm) for (ei, obj_nm), ops in by_exp.items()):
+            ok_cnt += 1; api.log(f"  ✅ 已写入 {bn}（应用 {sum(len(v) for v in by_exp.values())} 项属性规则）")
+        api.progress(int(idx * 100 / max(1, len(api.targets))))
+    return ok_cnt
