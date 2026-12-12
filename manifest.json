@@ -6,7 +6,7 @@
   },
   "plugins": [
     {
-      "name": "魔改工坊",
+      "name": "工坊",
       "file": "工坊.py",
       "version": "0.6.12.13",
       "raw_path": "plugins/工坊.py"
