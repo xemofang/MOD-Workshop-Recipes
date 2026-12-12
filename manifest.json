@@ -1,0 +1,9 @@
+{
+  "app": {
+    "version": "0.3.61213",
+    "changelog": "1. 新增在线检查更新功能\n2. 优化差异对比与图标显示",
+    "download_url": "https://gitee.com",
+    "sha256": ""
+  },
+  "plugins": []
+}
