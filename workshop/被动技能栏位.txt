@@ -1,0 +1,89 @@
+[信息]
+名称 = 被动技能栏位上限修改
+分类 = 角色与特长
+说明 = 修改被动技能栏位总格数和尺寸
+
+[扫描]
+自动扫描 = true
+目录 = 
+包含前缀 = PERK_PerkSlots_Passive,ITM_LoadOut_PerksEquip_Slot
+排除前缀 = 
+排除关键词 = 
+包含特征 = 
+默认筛选 = 
+
+[名称映射]
+perk_perkslots_passive = 被动技能槽位上限控制 (原版默认最多3槽)
+itm_loadout_perksequip_slot = 单个特长技能槽UI尺寸 (外框缩放防溢出)
+
+[参数]
+passive_slot_count = text | 被动技能栏位总格数 (1级=2/满级=3，修改后1~2级均生效) | 6
+slot_outer_size = text | 单个技能槽外框尺寸 (原版45，推荐15) | 15
+
+[脚本]
+_LABELS = {
+    "passive_slot_count": "被动技能栏位总格数 (1级=2/满级=3)",
+    "slot_outer_size": "单个技能槽外框尺寸"
+}
+
+def _fmt_num(v):
+    fv = float(v)
+    return str(int(fv)) if fv.is_integer() else f"{fv:.4f}".rstrip("0").rstrip(".")
+
+def _scan_props(nd, target_names, on_hit):
+    if isinstance(nd, dict):
+        nm = nd.get("Name")
+        if nm in target_names and "Value" in nd:
+            on_hit(nm, nd["Value"], str(nd.get("$type", "")))
+        for k, v in nd.items():
+            if k != "Name": _scan_props(v, target_names, on_hit)
+    elif isinstance(nd, list):
+        for it in nd: _scan_props(it, target_names, on_hit)
+
+def preview(api):
+    is_slot = "perk_perkslots_passive" in api.filename.lower()
+    pk = "passive_slot_count" if is_slot else "slot_outer_size"
+    t_names = {"Value"} if is_slot else {"Dimension", "WidthOverride", "HeightOverride"}
+    vals, logs = {}, []
+    def _hit(nm, v, _tp):
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and pk not in vals:
+            vals[pk] = float(v); logs.append(f"• {_LABELS[pk]} ({nm}) = {_fmt_num(v)}")
+        elif isinstance(v, list):
+            for sub in v:
+                if isinstance(sub, dict) and sub.get("Name") in ("X", "Y") and isinstance(sub.get("Value"), (int, float)) and pk not in vals:
+                    vals[pk] = float(sub["Value"]); logs.append(f"• {_LABELS[pk]} ({nm}.{sub['Name']}) = {_fmt_num(sub['Value'])}")
+    _scan_props(api.json, t_names, _hit)
+    ov_s = _fmt_num(vals[pk]) if pk in vals else "未显式存储"
+    api.set_placeholder(pk, f"原版: {ov_s}")
+    return {pk}, {k: _fmt_num(v) for k, v in vals.items()}, logs
+
+def run(api):
+    ok = 0
+    for rel_p, src_fp in api.targets:
+        bn = os.path.basename(src_fp); is_slot = "perk_perkslots_passive" in bn.lower()
+        pk = "passive_slot_count" if is_slot else "slot_outer_size"
+        raw_s = str(api.params.get(pk, "")).strip()
+        user_val = None
+        if raw_s != "":
+            try: user_val = round(float(raw_s), 4)
+            except ValueError: api.log(f"  ⚠ 参数【{pk}】输入非数字({raw_s})，已跳过 {bn}"); continue
+        jd = api.load_json(src_fp)
+        if not isinstance(jd, dict): api.log(f"  ❌ 解析失败: {bn}"); continue
+        ops, t_names = [], ({"Value"} if is_slot else {"Dimension", "WidthOverride", "HeightOverride"})
+        for exp in jd.get("Exports", []):
+            exp_nm = str(exp.get("ObjectName", "")).strip()
+            def _hit(nm, v, tp, en=exp_nm):
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    dst_v = float(v) if user_val is None else user_val
+                    nv = int(round(dst_v)) if "IntProperty" in tp else dst_v
+                    ops.append({"kind": "scalar", "row_idx": -1, "prop": nm, "cur_val": str(v), "new_val": str(nv), "obj_name": en})
+                elif isinstance(v, list):
+                    for sub in v:
+                        if isinstance(sub, dict) and sub.get("Name") in ("X", "Y") and isinstance(sub.get("Value"), (int, float)):
+                            dst_v = float(sub["Value"]) if user_val is None else user_val
+                            nv = int(round(dst_v)) if "IntProperty" in str(sub.get("$type", "")) else dst_v
+                            ops.append({"kind": "scalar", "row_idx": -1, "prop": sub["Name"], "cur_val": str(sub["Value"]), "new_val": str(nv), "obj_name": en})
+            _scan_props(exp.get("Data", []), t_names, _hit)
+        if ops and api.patch_file(rel_p, src_fp, ops, tier=1): ok += 1
+        elif not ops: api.log(f"  ⚠ 跳过 {bn}: 未匹配到目标属性")
+    return ok
