@@ -1,0 +1,566 @@
+# -*- coding: utf-8 -*-
+import os, re, json, shutil, tempfile, threading
+from concurrent.futures import ThreadPoolExecutor
+from PySide6.QtCore import Qt, QTimer, QEvent
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit, QTabWidget,
+    QTableWidgetItem, QHeaderView, QAbstractItemView, QComboBox, QApplication, QDialog, QSpinBox, QPlainTextEdit
+)
+from _动效引擎 import FX_KEYS
+from _公共库 import load_uasset_as_dict, to_cli_ue as _to_cli_ue, clean_path, to_win_long_path, resolve_home_param, resolve_tool_with_cfg, find_tool_exe, uasset_to_json, json_to_uasset, get_bg_worker_count
+from _自动写入引擎 import copy_asset_bundle, backup_asset_bundle, UAssetPatchEngine, process_file_group
+from _界面库 import _get_host_palette, FeedbackButton, _ui_ratio, get_step_button_themes, ThemedTableWidget, SearchLineEdit, fit_dialog_size, lock_no_squeeze, enable_smooth_scroll, enable_rubber_band_select, extract_mime_paths, StyledActionBtn, ThemedCheckBox, ThemedRadioButton, ToggleSwitch, ThemedMenu, _sync_dlg_titlebar
+
+META = {"名称": "MOD翻译", "版本": "0.6.12.12", "顺序": 18}
+TAG = META["名称"]
+_SAFE_UI_KEYS = {"Text", "StatText", "Title", "TooltipText", "ToolTipText", "Description", "DisplayName", "Label", "Hint", "SubTitle", "HeaderText", "ButtonText", "Summary", "Message", "Note"}
+_DANGER_PATH_RE = re.compile(r"(?:\.Bindings\.|\.ObjectName$|\.SocketName$|\.BoneName$|\.FunctionName$|TypefaceFontName|FontFamily|DisplayNameMap|TagName|RowName|PropertyName|ParameterName|EventName|Command|ClassName|CollisionProfile|CurveName|SectionName|DefaultOptions|SelectedOption|\.Name$)", re.I)
+_TAG_TOKEN_RE = re.compile(r"\{[^{}]+\}|<[^<>]+>|%(?:\d+\$)?[-+0 #]*\d*(?:\.\d+)?[hlL]?[diuoxXfFeEgGcCsSpn]")
+_SAFE_FONT_RE = re.compile(r"(?:Roboto|DroidSans|NotoSans|SourceHan|MicrosoftYaHei|SimHei|DefaultFont|EngineFont)", re.I)
+
+def _detect_src01_font(src_01: str) -> str:
+    if not src_01 or not os.path.isdir(to_win_long_path(src_01)): return ""
+    cands = []
+    for r, _, fs in os.walk(to_win_long_path(src_01)):
+        for f in fs:
+            fl = f.lower()
+            if fl.endswith(".uasset") and ("font" in fl or "font" in r.lower()) and not fl.startswith(("m_", "mi_", "t_", "sm_", "bp_")) and "page" not in fl and "mat" not in fl:
+                rel = os.path.relpath(os.path.join(r, f[:-7]), to_win_long_path(src_01)).replace("\\", "/")
+                ue_p = "/Game/" + (rel[12:] if rel.lower().startswith("fsd/content/") else (rel[8:] if rel.lower().startswith("content/") else rel))
+                cands.append(ue_p)
+    for kw in ("noto", "sourcehan", "yahei", "simhei", "cjk", "chinese", "roboto", "main", "default"):
+        if hit := next((x for x in cands if kw in x.lower()), ""): return hit
+    return cands[0] if cands else ""
+
+def _auto_fix_placeholders(orig: str, trans: str) -> str:
+    t = str(trans or "").strip()
+    if not t: return ""
+    t = re.sub(r"[｛{]\s*([^{}｛｝]+?)\s*[｝}]", lambda m: "{" + m.group(1).strip() + "}", t)
+    t = re.sub(r"[＜<]\s*([^<>＜＞]+?)\s*[＞>]", lambda m: "<" + m.group(1).strip() + ">", t)
+    o_toks, t_toks = _TAG_TOKEN_RE.findall(str(orig or "")), _TAG_TOKEN_RE.findall(t)
+    if o_toks and len(o_toks) == len(t_toks) and o_toks != t_toks:
+        idx_it = iter(o_toks); t = _TAG_TOKEN_RE.sub(lambda _: next(idx_it), t)
+    return t
+
+def _check_placeholder_mismatch(orig: str, trans: str) -> str:
+    t = str(trans or "").strip()
+    if not t: return ""
+    if t.count("{") != t.count("}") or t.count("<") != t.count(">"): return "⚠ 括号未闭合（{ } 或 < > 数量不对称）"
+    o_toks, t_toks = sorted(_TAG_TOKEN_RE.findall(str(orig or ""))), sorted(_TAG_TOKEN_RE.findall(t))
+    if o_toks != t_toks:
+        miss = [x for x in o_toks if o_toks.count(x) > t_toks.count(x)]
+        extra = [x for x in t_toks if t_toks.count(x) > o_toks.count(x)]
+        parts = ([f"缺少: {', '.join(dict.fromkeys(miss))}"] if miss else []) + ([f"多余/被改写: {', '.join(dict.fromkeys(extra))}"] if extra else [])
+        return "⚠ 占位符不一致（" + "；".join(parts) + "）"
+    return ""
+
+def _scan_custom_fonts(data: dict, bn: str, out_fonts: set):
+    for imp in data.get("Imports") or []:
+        if isinstance(imp, dict) and "Font" in str(imp.get("ClassName", "")):
+            fn = str(imp.get("ObjectName", "")).strip()
+            if fn and not _SAFE_FONT_RE.search(fn): out_fonts.add(f"{bn} ➔ {fn}")
+def _classify_text_safety(txt: str, path_str: str, bn: str, prop_type: str = "") -> str:
+    s = str(txt or "").strip()
+    if not s or s in ("Text Block", "Editable Text", "Multiline Editable Text", "Rich Text Block", "Title") or "asdf" in s.lower(): return ""
+    if s.startswith(("/Game/", "/Script/", "/Engine/", "VER_UE", "{", "[")) or re.fullmatch(r"[0-9A-Fa-f\-]{16,}", s): return ""
+    if re.search(r"(?:TypefaceFontName|FontFamily)$", path_str, re.I): return ""
+    if (prop_type != "Text" and _DANGER_PATH_RE.search(path_str)) or re.search(r"(?:Enum|TokenType|Type)\.uasset$", bn, re.I): return "danger"
+    last_k = path_str.split(".")[-1].split("[")[0]
+    is_ui_key = last_k in _SAFE_UI_KEYS or bool(re.search(r"(?:Text|Desc|Title|Tip|Label|Hint|Summary|Message|Note|Lore|Caption|Content)$", last_k, re.I))
+    if prop_type == "Text": return "warn" if (" " not in s and "_" in s and re.fullmatch(r"[A-Za-z0-9_]+", s)) else "safe"
+    if prop_type == "Name": return "warn" if is_ui_key else "danger"
+    if is_ui_key: return "safe"
+    if s in ("True", "False", "Null", "None", "Int", "Float", "Bool", "String", "Text", "Vector", "Rotator", "Array", "Object", "Boolean", "Number", "Whitespace"): return "danger"
+    if " " not in s and (re.fullmatch(r"[A-Za-z0-9_./:-]+", s) and any(ch in s for ch in "_/.:-")): return ""
+    if " " not in s and re.fullmatch(r"[a-z]?[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+", s): return "danger"
+    return "warn" if last_k in _SAFE_UI_KEYS else "danger"
+
+def _collect_texts_in_node(node, path_stack: list, out: list, bn: str = ""):
+    if isinstance(node, dict):
+        tp, nm, val = str(node.get("$type", "")), str(node.get("Name", "")), node.get("Value")
+        cur_p = path_stack + ([nm] if nm else [])
+        p_str = ".".join(cur_p)
+        if "TextPropertyData" in tp:
+            for fk in ("CultureInvariantString", "SourceString", "Value"):
+                if isinstance(node.get(fk), str) and node[fk].strip() and (lvl := _classify_text_safety(node[fk], p_str, bn, "Text")):
+                    lvl = "warn" if ((not node.get("CultureInvariantString")) and bool(node.get("Key")) and lvl == "safe") else lvl; out.append({"path": p_str, "field": fk, "orig": node[fk], "trans": "", "ref": node, "lvl": lvl}); break
+        elif "StrPropertyData" in tp and isinstance(val, str) and (lvl := _classify_text_safety(val, p_str, bn, "Str")):
+            out.append({"path": p_str, "field": "Value", "orig": val, "trans": "", "ref": node, "lvl": lvl})
+        elif "NamePropertyData" in tp and isinstance(val, str) and (lvl := _classify_text_safety(val, p_str, bn, "Name")):
+            out.append({"path": p_str, "field": "Value", "orig": val, "trans": "", "ref": node, "lvl": lvl})
+        else:
+            for k, v in node.items():
+                if k not in ("$type", "Name", "Namespace", "Key"): _collect_texts_in_node(v, cur_p, out, bn)
+    elif isinstance(node, list):
+        for idx, it in enumerate(node): _collect_texts_in_node(it, path_stack + [f"[{idx}]"], out, bn)
+class ModLocalizeUI(QWidget):
+    def __init__(self, app):
+        super().__init__()
+        self.app, self._items, self._flt_items, self._busy, self._lvl_flt, self._dirty_keys, self._alive = app, [], [], False, "all", set(), True
+        self._tm_draft = QTimer(self); self._tm_draft.setSingleShot(True); self._tm_draft.setInterval(350); self._tm_draft.timeout.connect(self._save_draft)
+        self.setAcceptDrops(True); self._ui_ready = False
+        self.app.on("theme_changed", lambda *_: getattr(self, "_ui_ready", False) and (self._apply_scale_layout(), self._apply_theme(), self._apply_filter(self.ed_flt.text())))
+
+    def _get_pal(self): return get_step_button_themes(self, self.app, "step4")[0]
+
+    def _apply_theme(self):
+        if getattr(self, "btn_apply", None):
+            tp = _get_host_palette(self)
+            fx = self.app.shared.get("theme_fx") if (getattr(self.app, "theme_mode", "") == "自定义" and isinstance(self.app.shared.get("theme_fx"), dict)) else {}
+            sty = {k: src[k] for src in (tp, fx) for k in ("btn_radius", "btn_gloss", "border_width", "fx", *FX_KEYS) if k in src}
+            w_base = next((src["step4_warn"] for src in (fx, tp) if isinstance(src.get("step4_warn"), dict) and src["step4_warn"]), self._get_pal())
+            self.btn_apply._scale = _ui_ratio(); self.btn_apply._bg_cache_key = None
+            self.btn_apply.set_themes(self._get_pal(), {**sty, **w_base}); self.btn_apply._sync_fx_timer(); self.btn_apply.update()
+        tp = _get_host_palette(self)
+        c_map = {"all": tp.get("fg") or "", "safe": tp.get("fg") or "", "warn": (tp.get("zone_warn") or {}).get("sub") or self.palette().link().color().name(), "danger": (tp.get("step4_warn") or {}).get("bg") or self.palette().highlight().color().name()}
+        for k, lb in getattr(self, "_lvl_rbs", {}).items():
+            lb.setStyleSheet(f"color: {c_map[k]}; font-weight: bold;" if k in ("warn", "danger") else (f"color: {c_map[k]};" if c_map[k] else ""))
+    def _build_ui(self):
+        outer = QVBoxLayout(self); outer.setContentsMargins(6, 6, 6, 6)
+        nb = QTabWidget(); nb.setDocumentMode(True); outer.addWidget(nb, 1)
+        p_main, p_cfg = QWidget(), QWidget(); nb.addTab(p_main, "  MOD文本翻译  "); nb.addTab(p_cfg, "  翻译设置  ")
+        r = _ui_ratio(); root = QVBoxLayout(p_main); root.setContentsMargins(8, 8, 8, 6); root.setSpacing(8)
+        top = QHBoxLayout(); top.setSpacing(8)
+        self.cmb_src = QComboBox(); self.cmb_src.addItems(["扫描 02_MOD解包", "扫描 03_打包工作区"]); self.cmb_src.setCurrentIndex(1); self.cmb_src.currentIndexChanged.connect(lambda *_: self.scan_mod_texts())
+        self.ed_flt = SearchLineEdit("过滤文件名、字段路径或英文/中文内容..."); self.ed_flt.search_changed.connect(self._apply_filter)
+        self.b_scan = QPushButton("🔄 提取文本"); self.b_scan.clicked.connect(self.scan_mod_texts)
+        self.b_exp_ai = QPushButton("📋 复制待译文本"); self.b_exp_ai.clicked.connect(self._copy_for_ai)
+        self.b_imp_ai = QPushButton("📥 粘贴批量回填"); self.b_imp_ai.clicked.connect(self._paste_from_ai)
+        self.b_rst_all = self._mk_fb_btn("↩️ 清空译文并退回原文", "✅ 已清空"); self.b_rst_all.installEventFilter(self); self.b_rst_all.clicked.connect(self._reset_all_to_orig)
+        lock_no_squeeze(self.b_scan, self.b_exp_ai, self.b_imp_ai, self.b_rst_all)
+        top.addWidget(self.cmb_src); top.addWidget(self.ed_flt, 1); top.addWidget(self.b_scan); top.addWidget(self.b_exp_ai); top.addWidget(self.b_imp_ai); top.addWidget(self.b_rst_all); root.addLayout(top)
+        self.lbl_stat = QLabel("💡 支持直接拖入老外的 .pak 文件，或点击「提取文本」")
+        flt_bar = QHBoxLayout(); flt_bar.setSpacing(round(12 * r)); flt_bar.addWidget(self.lbl_stat); flt_bar.addStretch(1)
+        self.sw_only_untr = ToggleSwitch("仅显示未翻译", self.app)
+        self.sw_only_untr.setChecked(False)
+        self.sw_only_untr.toggled.connect(lambda *_: self._apply_filter(self.ed_flt.text()))
+        flt_bar.addWidget(self.sw_only_untr)
+        self.sw_sync_same = ToggleSwitch("同文本同步修改", self.app)
+        self.sw_sync_same.setChecked(True)
+        flt_bar.addWidget(self.sw_sync_same)
+        flt_bar.addSpacing(round(6 * r))
+        self._lvl_rbs, self._lvl_btns = {}, []
+        for rb_txt, rb_k in (("全部", "all"), ("安全可改", "safe"), ("谨慎修改", "warn"), ("高危禁改", "danger")):
+            rb = ThemedRadioButton(rb_txt, self.app); rb.setChecked(rb_k == "all")
+            rb.toggled.connect(lambda chk, k=rb_k: chk and (setattr(self, "_lvl_flt", k), self._apply_filter(self.ed_flt.text())))
+            self._lvl_rbs[rb_k] = rb; self._lvl_btns.append(rb); flt_bar.addWidget(rb)
+        root.addLayout(flt_bar)
+        self.tbl = ThemedTableWidget(["所属资产文件", "节点字段路径", "英文原文 (不可改)", "翻译译文 (点击编辑)"], app=self.app, row_height=30)
+        self.tbl.horizontalHeader().setDefaultAlignment(Qt.AlignCenter)
+        self.tbl._stretch_ratios = {0: 0.16, 1: 0.22, 2: 0.31, 3: 0.31}
+        self.tbl.set_col_schema(["stretch", "stretch", "stretch", "stretch"])
+        self.tbl.setWordWrap(True)
+        self.tbl.setSelectionMode(QAbstractItemView.ExtendedSelection); self.tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tbl.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tbl.customContextMenuRequested.connect(self._on_tbl_context_menu); self.tbl.installEventFilter(self)
+        self.tbl.itemChanged.connect(self._on_tbl_item_changed)
+        self.tbl.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
+        self.tbl.cellPressed.connect(lambda r, c: (c == 3 and 0 <= r < len(self._flt_items) and self._flt_items[r].get("lvl", "safe") == "safe" and (it := self.tbl.item(r, c)) and QTimer.singleShot(0, lambda i=it: self.tbl.editItem(i))))
+        self.tbl.cellDoubleClicked.connect(lambda r, c: (c in (0, 1, 2) and (it := self.tbl.item(r, c)) and (txt := it.text().strip()) and (QApplication.clipboard().setText(txt), self.app.beep("ok"), self.app.toast(f"📋 已复制: {txt[:48]}", "ok", 1600))))
+        root.addWidget(self.tbl, 1)
+        bot = QHBoxLayout(); bot.setSpacing(10)
+        self.chk_to_wk = ThemedCheckBox("写入时自动同步复制到 03_打包工作区 并生成 .bak", self.app); self.chk_to_wk.setChecked(True)
+        self.btn_apply = StyledActionBtn("💾 写入已翻译文本到资产", self._get_pal(), height=round(40 * r))
+        self.btn_apply.setMinimumWidth(round(260 * r))
+        self.btn_apply.clicked.connect(self.apply_translations)
+        self._btn_anim_tm = QTimer(self); self._btn_anim_tm.setTimerType(Qt.CoarseTimer)
+        self._btn_anim_tm.timeout.connect(lambda: self.isVisible() and self.btn_apply.update())
+        self._btn_anim_tm.start(getattr(self.app, "frame_interval", 16))
+        bot.addWidget(self.chk_to_wk); bot.addSpacing(16); bot.addWidget(self.btn_apply, 1); root.addLayout(bot)
+        cl = QVBoxLayout(p_cfg); cl.setContentsMargins(round(18 * r), round(16 * r), round(18 * r), round(16 * r)); cl.setSpacing(round(14 * r))
+
+        row_fnt = QHBoxLayout(); row_fnt.setSpacing(round(10 * r))
+        self.sw_auto_font = ToggleSwitch("自动替换自定义字体为引擎默认中文字体", self.app)
+        self.sw_auto_font.setChecked(bool(self.app.get(TAG, "自动替换默认中文字体", False)))
+        self.sw_auto_font.toggled.connect(lambda v: self.app.set(TAG, "自动替换默认中文字体", bool(v), __file__))
+        self.ed_def_font = QLineEdit(str(self.app.get(TAG, "默认中文字体路径", "/Engine/EngineFonts/Roboto") or "/Engine/EngineFonts/Roboto"))
+        self.ed_def_font.setPlaceholderText("/Engine/EngineFonts/Roboto")
+        self.ed_def_font.setMinimumWidth(round(340 * r)); self.ed_def_font.setCursorPosition(0)
+        self.ed_def_font.editingFinished.connect(lambda: self.app.set(TAG, "默认中文字体路径", self.ed_def_font.text().strip() or "/Engine/EngineFonts/Roboto", __file__))
+        row_fnt.addWidget(self.sw_auto_font); row_fnt.addSpacing(round(8 * r)); row_fnt.addWidget(QLabel("目标字体:")); row_fnt.addWidget(self.ed_def_font, 1)
+        cl.addLayout(row_fnt)
+        cl.addStretch(1)
+
+    def dragEnterEvent(self, e):
+        if any(x.lower().endswith(".pak") for x in extract_mime_paths(e.mimeData())): e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        paks = [x for x in extract_mime_paths(e.mimeData()) if os.path.isfile(to_win_long_path(x)) and x.lower().endswith(".pak")]
+        if paks and (hp := self.app.shared.get("home_page")) and hasattr(hp, "on_unpack"):
+            hp.chk_to_src.setChecked(False); hp.on_unpack(paks, "02_MOD解包"); self.cmb_src.setCurrentIndex(0); self.lbl_stat.setText("⏳ 正在解包拖入的 MOD，完成后请点击「提取文本」...")
+    def scan_mod_texts(self):
+        if self._busy: return
+        dir_k = "文件夹02_MOD解包" if self.cmb_src.currentIndex() == 0 else "文件夹03_打包工作区"
+        base_d = resolve_home_param(self.app, TAG, "扫描目录", dir_k)
+        src_01 = resolve_home_param(self.app, TAG, "原文件目录", "文件夹01_游戏原文件")
+        gui = find_tool_exe("AssetDiff") or resolve_tool_with_cfg(self.app, "UAssetGUI")
+        if not gui or not os.path.isdir(to_win_long_path(base_d)): return self.lbl_stat.setText("⚠ 目录为空或未找到解析工具")
+        self._busy = True; self._items, self._flt_items = [], []
+        self.lbl_stat.setText("⏳ 正在清空缓存并重新扫描可翻译文本...")
+        ue_cli, usm = _to_cli_ue(resolve_home_param(self.app, TAG, "引擎", "解包引擎")), resolve_home_param(self.app, TAG, "字典", "全局符号字典")
+        def _bg():
+            all_fs = [os.path.join(r, f) for r, _, fs in os.walk(to_win_long_path(base_d)) for f in fs]
+            uas = [f for f in all_fs if f.lower().endswith(".uasset")]
+            has_font_pkg = any(f.lower().endswith((".ttf", ".otf", ".ufont")) for f in all_fs)
+            res, risk_fonts = [], set()
+            def _one(fp):
+                fd, tf = tempfile.mkstemp(suffix=".json"); os.close(fd); found, fnts = [], set()
+                rel_p = os.path.relpath(fp, to_win_long_path(base_d))
+                try:
+                    if uasset_to_json(fp, tf, ue_cli, usm, gui, timeout=15)[0] and os.path.isfile(tf):
+                        data = json.load(open(tf, "r", encoding="utf-8"))
+                        bn = os.path.basename(fp)
+                        _scan_custom_fonts(data, bn, fnts)
+                        for ei, ex in enumerate(data.get("Exports") or [], 1): _collect_texts_in_node(ex, [f"Export{ei}"], found, bn)
+                        orig_set = set()
+                        if src_01 and os.path.isdir(to_win_long_path(src_01)):
+                            pts_r = rel_p.replace("\\", "/").split("/")
+                            alt_rel = os.sep.join(pts_r[1:]) if (len(pts_r) > 2 and pts_r[1].lower() in ("content", "plugins")) else rel_p
+                            p_subs = [s for s in os.listdir(to_win_long_path(src_01)) if s.lower() not in ("content", "engine", "plugins")]
+                            p01 = next((cand for c in ([rel_p, alt_rel] + [os.path.join(s, alt_rel) for s in p_subs]) if os.path.isfile(to_win_long_path(cand := os.path.join(src_01, c)))), "")
+                            if p01:
+                                fd0, tf0 = tempfile.mkstemp(suffix=".json"); os.close(fd0)
+                                try:
+                                    if uasset_to_json(p01, tf0, ue_cli, usm, gui, timeout=15)[0] and os.path.isfile(tf0):
+                                        d0, f0 = json.load(open(tf0, "r", encoding="utf-8")), []
+                                        for ei0, ex0 in enumerate(d0.get("Exports") or [], 1): _collect_texts_in_node(ex0, [f"Export{ei0}"], f0, bn)
+                                        orig_set = {(x["path"], x["field"], x["orig"]) for x in f0}
+                                finally:
+                                    if os.path.exists(tf0): os.remove(tf0)
+                        for it in found:
+                            it["fp"], it["rel"], it["bn"] = fp, rel_p, bn
+                            if (it["path"], it["field"], it["orig"]) in orig_set:
+                                it["has_loc"] = True
+                finally:
+                    if os.path.exists(tf): os.remove(tf)
+                return found, fnts
+            try:
+                with ThreadPoolExecutor(max_workers=get_bg_worker_count(self.app)) as pool:
+                    for sub, fnts in pool.map(_one, uas): res.extend(sub); risk_fonts.update(fnts)
+                for idx, it in enumerate(res, 1): it["id"] = idx
+                self._load_draft(res)
+                self._font_risks = [] if has_font_pkg else sorted(risk_fonts)
+            finally:
+                self.app.ui_call(lambda: getattr(self, "_alive", False) and (setattr(self, "_busy", False), setattr(self, "_items", res), self._apply_filter(self.ed_flt.text())))
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _update_stat_bar(self):
+        tr_cnt = sum(1 for x in self._items if x["trans"].strip())
+        err_cnt = sum(1 for x in self._items if _check_placeholder_mismatch(x["orig"], x["trans"]))
+        f_risks = getattr(self, "_font_risks", [])
+        msg = f"📊 共提取 {len(self._items)} 条可翻译文本  |  已翻译 {tr_cnt} 条"
+        if err_cnt: msg += f"  |  ⚠ 占位符异常 {err_cnt} 条"
+        if f_risks: msg += f"  |  🔤 发现 {len(f_risks)} 处自定义字体(可能缺中文字库)"
+        self.lbl_stat.setText(msg)
+        self.lbl_stat.setToolTip("自定义字体引用明细（若进游戏显示口口口请检查）：\n" + "\n".join(f_risks[:20]) if f_risks else "")
+    def _selected_rows(self) -> list:
+        return sorted({idx.row() for idx in self.tbl.selectionModel().selectedRows() if 0 <= idx.row() < len(self._flt_items)})
+
+    def _clear_rows_to_orig(self, rows: list):
+        if not rows: return
+        hit = 0
+        for r in rows:
+            it = self._flt_items[r]
+            if it["trans"].strip():
+                self._dirty_keys.add((it["fp"], it["path"], it["field"], it["orig"]))
+                it["trans"] = ""; hit += 1
+        self._save_draft(); self._apply_filter(self.ed_flt.text())
+        if hit: self.app.toast(f"↩️ 已清空 {hit} 条译文并退回原文", "ok", 2000)
+
+    def _on_tbl_context_menu(self, pos):
+        if (idx := self.tbl.indexAt(pos)).isValid() and idx.row() not in self._selected_rows():
+            self.tbl.selectRow(idx.row())
+        rows = self._selected_rows()
+        if not rows: return
+        m = ThemedMenu(self)
+        act_clr = m.addAction(f"↩️ 清空选中行译文并退回原文 ({len(rows)} 行)")
+        act_clr.setEnabled(any(self._flt_items[r]["trans"].strip() for r in rows))
+        act_clr.triggered.connect(lambda: self._clear_rows_to_orig(rows))
+        act_cp = m.addAction(f"📋 复制选中行英文原文 ({len(rows)} 行)")
+        act_cp.triggered.connect(lambda: (QApplication.clipboard().setText("\n".join(self._flt_items[r]["orig"] for r in rows)), self.app.toast(f"📋 已复制 {len(rows)} 条英文原文", "ok", 1800)))
+        _gp = self.tbl.viewport().mapToGlobal(pos); _sh = m.sizeHint(); _wg = self.window().frameGeometry() if self.window() else self.tbl.rect(); _gp.setX(max(_wg.left() + 4, min(_gp.x(), _wg.right() - _sh.width() - 4))); _gp.setY(max(_wg.top() + 4, min(_gp.y(), _wg.bottom() - _sh.height() - 4))); m.exec(_gp); m.deleteLater()
+
+    def _on_tbl_item_changed(self, cell: QTableWidgetItem):
+        if cell.column() != 3 or not (0 <= (r := cell.row()) < len(self._flt_items)): return
+        item_obj = self._flt_items[r]; val_s = cell.text().strip()
+        tp = _get_host_palette(self)
+        err_c = QColor((tp.get("step4_warn") or {}).get("bg") or self.palette().highlight().color().name())
+        ac_c = QColor(tp.get("accent") or self.palette().highlight().color().name())
+        targets = [x for x in self._items if x["orig"] == item_obj["orig"]] if self.sw_sync_same.isChecked() else [item_obj]
+        for x in targets:
+            x["trans"] = val_s; self._dirty_keys.add((x["fp"], x["path"], x["field"], x["orig"]))
+        self.tbl.blockSignals(True)
+        for row_i, f_it in enumerate(self._flt_items):
+            if f_it in targets and (c_w := self.tbl.item(row_i, 3)):
+                c_w.setText(val_s); fnt = c_w.font()
+                if warn_s := _check_placeholder_mismatch(f_it["orig"], val_s):
+                    c_w.setForeground(err_c); c_w.setBackground(QColor(err_c.red(), err_c.green(), err_c.blue(), 30)); c_w.setToolTip(warn_s); fnt.setBold(True)
+                elif val_s:
+                    c_w.setForeground(ac_c); c_w.setBackground(QColor(0, 0, 0, 0)); c_w.setToolTip(""); fnt.setBold(True)
+                else:
+                    col_m = {"safe": QColor(tp.get("fg") or self.palette().text().color().name()), "warn": QColor((tp.get("zone_warn") or {}).get("sub") or self.palette().link().color().name()), "danger": QColor((tp.get("step4_warn") or {}).get("bg") or self.palette().highlight().color().name())}; c_w.setForeground(col_m.get(f_it.get("lvl", "safe"), col_m["safe"])); c_w.setBackground(QColor(0, 0, 0, 0)); c_w.setToolTip(""); fnt.setBold(False)
+                c_w.setFont(fnt)
+        self.tbl.blockSignals(False); self._fit_tr_row_h(r, item_obj['orig'], val_s); self._tm_draft.start(); self._update_stat_bar()
+    def _fit_tr_row_h(self, r: int, orig_s: str, trans_s: str):
+        self.tbl.setWordWrap(True)
+        base_h = round(30 * _ui_ratio())
+        fm = self.tbl.fontMetrics()
+        w2, w3 = max(90, self.tbl.columnWidth(2) - 18), max(90, self.tbl.columnWidth(3) - 18)
+        h2 = fm.boundingRect(0, 0, w2, 8000, Qt.TextWordWrap | Qt.TextWrapAnywhere, orig_s).height() if orig_s else 0
+        h3 = fm.boundingRect(0, 0, w3, 8000, Qt.TextWordWrap | Qt.TextWrapAnywhere, trans_s).height() if trans_s else 0
+        self.tbl.setRowHeight(r, max(base_h, max(h2, h3) + round(14 * _ui_ratio())))
+
+    def _refit_visible_tr_rows(self):
+        if not hasattr(self, "tbl") or not getattr(self, "_flt_items", None): return
+        t_r = max(0, self.tbl.rowAt(0))
+        b_r = self.tbl.rowAt(max(240, self.tbl.viewport().height()))
+        if b_r < 0: b_r = min(len(self._flt_items) - 1, t_r + 35)
+        for i in range(max(0, t_r - 2), min(len(self._flt_items), b_r + 4)):
+            if i in getattr(self, "_tr_rendered", ()):
+                self._fit_tr_row_h(i, self._flt_items[i]["orig"], self._flt_items[i]["trans"])
+
+    def _apply_filter(self, kw: str):
+        k = kw.strip().lower()
+        self._flt_items = [x for x in self._items if (self._lvl_flt == "all" or x.get("lvl", "safe") == self._lvl_flt) and (not getattr(self, "sw_only_untr", None) or not self.sw_only_untr.isChecked() or not x["trans"].strip()) and (not k or k in f"{x['bn']} {x['path']} {x['orig']} {x['trans']}".lower())]
+        tp = _get_host_palette(self); ac_hex = tp.get("accent") or self.palette().highlight().color().name()
+        col_map = {"safe": QColor(tp.get("fg") or self.palette().text().color().name()), "warn": QColor((tp.get("zone_warn") or {}).get("sub") or self.palette().link().color().name()), "danger": QColor((tp.get("step4_warn") or {}).get("bg") or self.palette().highlight().color().name())}
+        err_c = QColor((tp.get("step4_warn") or {}).get("bg") or self.palette().highlight().color().name()); ac_c = QColor(ac_hex)
+        self._tr_rendered = set()
+        if not getattr(self, "_tr_vp_hooked", False):
+            self._tr_vp_hooked = True
+            self.tbl.verticalScrollBar().valueChanged.connect(lambda _: hasattr(self, "_render_tr_visible") and self._render_tr_visible()); self._tr_refit_tm = QTimer(self); self._tr_refit_tm.setSingleShot(True); self._tr_refit_tm.setTimerType(Qt.CoarseTimer); self._tr_refit_tm.timeout.connect(self._refit_visible_tr_rows)
+            self.tbl.horizontalHeader().sectionResized.connect(lambda c, *_: c in (2, 3) and (not self._tr_refit_tm.isActive()) and self._tr_refit_tm.start(20))
+        self.tbl.blockSignals(True); self.tbl.setUpdatesEnabled(False); self.tbl.clearContents(); self.tbl.setRowCount(len(self._flt_items))
+        self.tbl.setUpdatesEnabled(True); self.tbl.blockSignals(False)
+        def _render_tr_visible():
+            n_t = len(self._flt_items)
+            if n_t == 0: return
+            t_r = max(0, self.tbl.rowAt(0))
+            b_r = self.tbl.rowAt(max(240, self.tbl.viewport().height()))
+            if b_r < 0: b_r = min(n_t - 1, t_r + 35)
+            need = [x for x in range(max(0, t_r - 5), min(n_t, b_r + 8)) if x not in self._tr_rendered]
+            if not need: return
+            self.tbl.blockSignals(True); self.tbl.setUpdatesEnabled(False)
+            try:
+                for r in need:
+                    it = self._flt_items[r]
+                    fg_c = col_map.get(it.get("lvl", "safe"), col_map["safe"])
+                    bn_disp = re.sub(r"\.uasset$", "", it["bn"], flags=re.I)
+                    for c, (val, tip_v) in enumerate(((bn_disp, it["bn"]), (it["path"], it["path"]), (it["orig"], it["orig"]))):
+                        cell = QTableWidgetItem(val); cell.setFlags(cell.flags() & ~Qt.ItemIsEditable); cell.setToolTip(tip_v); cell.setForeground(fg_c); self.tbl.setItem(r, c, cell)
+                    tr_cell = QTableWidgetItem(it["trans"]); fnt = tr_cell.font()
+                    if it.get("lvl") == "danger":
+                        tr_cell.setToolTip("⛔ 高危系统绑定/枚举字段（需双击才可强行修改）")
+                    elif it.get("lvl") == "warn":
+                        tr_cell.setToolTip("⚠ 谨慎修改字段（需双击才可编辑）")
+                    if warn_s := _check_placeholder_mismatch(it["orig"], it["trans"]):
+                        tr_cell.setForeground(err_c); tr_cell.setBackground(QColor(err_c.red(), err_c.green(), err_c.blue(), 30)); tr_cell.setToolTip(warn_s); fnt.setBold(True)
+                    elif it["trans"].strip():
+                        tr_cell.setForeground(ac_c); fnt.setBold(True)
+                    tr_cell.setFont(fnt); self.tbl.setItem(r, 3, tr_cell)
+                    self._fit_tr_row_h(r, it["orig"], it["trans"])
+                    self._tr_rendered.add(r)
+            finally:
+                self.tbl.setUpdatesEnabled(True); self.tbl.blockSignals(False)
+        self._render_tr_visible = _render_tr_visible
+        _render_tr_visible()
+        self._update_stat_bar()
+        self.tbl.apply_col_schema()
+
+    def _ask_range_dlg(self, title: str, ok_txt: str, with_paste_box: bool = False):
+        tot = len(self._flt_items)
+        if tot == 0: return None
+        r, dlg = _ui_ratio(), QDialog(self); dlg.setWindowTitle(title); dlg.setModal(True); _sync_dlg_titlebar(dlg)
+        dlg.resize(round((540 if with_paste_box else 420) * r), round((380 if with_paste_box else 175) * r))
+        vl = QVBoxLayout(dlg); vl.setContentsMargins(16, 14, 16, 14); vl.setSpacing(10)
+        rb_all = ThemedRadioButton(f"全部当前列表（共 {tot} 行）", self.app); rb_all.setChecked(True); rb_rng = ThemedRadioButton("指定行范围：", self.app)
+        sp1, sp2 = QSpinBox(), QSpinBox()
+        for sp in (sp1, sp2): sp.setRange(1, tot); sp.setEnabled(False)
+        sp1.setValue(1); sp2.setValue(min(tot, 100)); rb_rng.toggled.connect(lambda v: (sp1.setEnabled(v), sp2.setEnabled(v)))
+        rh = QHBoxLayout(); rh.addWidget(rb_rng); rh.addWidget(QLabel("第")); rh.addWidget(sp1); rh.addWidget(QLabel("行 ➔ 第")); rh.addWidget(sp2); rh.addWidget(QLabel("行")); rh.addStretch(1)
+        vl.addWidget(rb_all); vl.addLayout(rh)
+        chk_untr = ThemedCheckBox("仅包含尚未填写译文的空行", self.app); chk_untr.setChecked(True); txt_box = QPlainTextEdit()
+        if with_paste_box:
+            txt_box.setPlaceholderText("在此粘贴 AI 返回的翻译结果...")
+            vl.addWidget(txt_box, 1)
+        else: vl.addWidget(chk_untr); vl.addStretch(1)
+        hb = QHBoxLayout(); hb.addStretch(1); b_ok = QPushButton(ok_txt); b_ok.setObjectName("PrimaryBtn"); b_ca = QPushButton("取消")
+        b_ok.clicked.connect(dlg.accept); b_ca.clicked.connect(dlg.reject); hb.addWidget(b_ok); hb.addWidget(b_ca); vl.addLayout(hb)
+        if dlg.exec() != QDialog.Accepted: return None
+        s_i, e_i = (1, tot) if rb_all.isChecked() else (min(sp1.value(), sp2.value()), max(sp1.value(), sp2.value()))
+        return (s_i - 1, e_i, chk_untr.isChecked(), txt_box.toPlainText())
+
+
+    def _copy_for_ai(self):
+        if not (res := self._ask_range_dlg("复制待译文本 - 选择范围", "📋 复制到剪贴板", False)): return
+        s_idx, e_idx, only_untr, _ = res; sub = self._flt_items[s_idx:e_idx]
+        pend = [x for x in sub if not x["trans"].strip()] if only_untr else sub
+        if not pend: return self.app.toast("⚠ 所选范围内没有符合条件的待译文本", "warn", 2200)
+        for idx_fix, it_fix in enumerate(self._items, 1):
+            if not it_fix.get("id"): it_fix["id"] = idx_fix
+        lines = ["请将以下虚幻引擎MOD英文文本翻译为简体中文。严格遵守：1.每行必须原样保留开头的 [数字] 编号（如 [1] 译文），严禁删改编号或合并行数；2.原样保留 {0}、<> 等符号标签；3.只输出翻译结果："] + [f"[{x.get('id', i_fb)}] " + x['orig'].replace("\r\n", "\\n").replace("\n", "\\n") for i_fb, x in enumerate(pend, 1)]
+        QApplication.clipboard().setText("\n".join(lines)); self.app.toast(f"📋 已复制第 {s_idx+1}~{e_idx} 行中的 {len(pend)} 条待译文本！", "ok", 2600)
+
+    def _paste_from_ai(self):
+        if not (res := self._ask_range_dlg("粘贴批量回填", "📥 确认回填", True)): return
+        s_idx, e_idx, _, raw_txt = res; allow_ids = {x["id"]: x for x in self._flt_items[s_idx:e_idx]}; parsed, cur_id = {}, None
+        for raw_ln in raw_txt.splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.startswith("```"): continue
+            if m := re.match(r"^\s*[\[\【\(\（]?\s*(\d+)\s*[\]\】\)\）\.、:：]\s*(.*)$", ln):
+                cur_id = int(m.group(1)); parsed[cur_id] = m.group(2).strip()
+            elif cur_id is not None and cur_id in parsed: parsed[cur_id] = (parsed[cur_id] + "\n" + ln).strip()
+        if not parsed:
+            raw_lines = [ln.strip() for ln in raw_txt.splitlines() if ln.strip() and not ln.strip().startswith(("```", "请将以下"))]
+            cands = [x for x in self._flt_items[s_idx:e_idx] if not x["trans"].strip()] or self._flt_items[s_idx:e_idx]
+            if len(raw_lines) == len(cands):
+                parsed = {cands[i]["id"]: raw_lines[i] for i in range(len(cands))}
+        hit = 0
+        for tid, val in parsed.items():
+            if tid in allow_ids and val:
+                it = allow_ids[tid]; fixed_v = _auto_fix_placeholders(it["orig"], val.replace("\\n", "\n"))
+                it["trans"] = fixed_v; self._dirty_keys.add((it["fp"], it["path"], it["field"], it["orig"])); hit += 1
+        self._save_draft(); self._apply_filter(self.ed_flt.text()); bad_n = sum(1 for tid in parsed if tid in allow_ids and allow_ids[tid]["trans"] and _check_placeholder_mismatch(allow_ids[tid]["orig"], allow_ids[tid]["trans"]))
+        if bad_n: self.app.toast(f"⚠ 成功回填 {hit} 条，其中 {bad_n} 条存在占位符/标签异常（已标红）！", "warn", 3600)
+        else: self.app.toast(f"📥 第 {s_idx+1}~{e_idx} 行内成功回填 {hit} 条译文！", "ok" if hit else "warn", 2600)
+
+    def _mk_fb_btn(self, text: str, fb_text: str):
+        return FeedbackButton(text, fb_text)
+
+    def _apply_scale_layout(self):
+        r = _ui_ratio()
+        if hasattr(self, "b_rst_all"): self.b_rst_all.sync_w()
+        lock_no_squeeze(getattr(self, "b_scan", None), getattr(self, "b_exp_ai", None), getattr(self, "b_imp_ai", None), getattr(self, "b_rst_all", None), getattr(self, "chk_to_wk", None))
+        if hasattr(self, "btn_apply"): self.btn_apply.setFixedHeight(round(40 * r)); self.btn_apply.setMinimumWidth(round(260 * r))
+        if hasattr(self, "ed_def_font"): self.ed_def_font.setMinimumWidth(round(340 * r))
+
+    def _arm_confirm(self, key: str, btn: QPushButton, warn_txt: str, reset_txt: str, ms: int = 2500) -> bool:
+        tm_attr, arm_attr = f"_{key}_timer", f"_{key}_armed"
+        if not hasattr(self, tm_attr):
+            tm = QTimer(self); tm.setSingleShot(True)
+            def _rst():
+                setattr(self, arm_attr, False); btn.setText(reset_txt); btn.setObjectName(""); btn.style().unpolish(btn); btn.style().polish(btn)
+            tm.timeout.connect(_rst); setattr(self, tm_attr, tm)
+        if not getattr(self, arm_attr, False):
+            setattr(self, arm_attr, True); btn.setText(warn_txt); btn.setObjectName("DangerBtn"); btn.style().unpolish(btn); btn.style().polish(btn)
+            hasattr(self.app, "beep") and self.app.beep("warn"); getattr(self, tm_attr).start(ms); return False
+        getattr(self, tm_attr).stop(); setattr(self, arm_attr, False); btn.setText(reset_txt); btn.setObjectName(""); btn.style().unpolish(btn); btn.style().polish(btn); return True
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if hasattr(self, "_render_tr_visible"):
+            self._render_tr_visible(); self._refit_visible_tr_rows()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "_ui_ready", False):
+            self._ui_ready = True; self._build_ui(); self._apply_theme(); self._apply_scale_layout()
+        if getattr(self, "_btn_anim_tm", None) and not self._btn_anim_tm.isActive():
+            self._btn_anim_tm.start(getattr(self.app, "frame_interval", 16))
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if getattr(self, "_btn_anim_tm", None) and self._btn_anim_tm.isActive(): self._btn_anim_tm.stop()
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "b_rst_all", None) and event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
+            obj.click(); return True
+        if obj is getattr(self, "tbl", None) and event.type() == QEvent.KeyPress and event.key() == Qt.Key_Delete:
+            self._clear_rows_to_orig(self._selected_rows()); return True
+        return super().eventFilter(obj, event)
+
+    def _reset_all_to_orig(self):
+        if not any(x["trans"].strip() for x in self._items): return self.app.toast("⚠ 当前没有任何已填写的译文", "warn", 1800)
+        if not self._arm_confirm("rst_all", self.b_rst_all, "⚠ 再次点击清空", "↩️ 清空译文并退回原文"): return
+        for x in self._items:
+            if x["trans"].strip(): self._dirty_keys.add((x["fp"], x["path"], x["field"], x["orig"])); x["trans"] = ""
+        self._save_draft(); self._apply_filter(self.ed_flt.text()); self.apply_translations()
+        self.b_rst_all.flash("✅ 已清空", 1300); hasattr(self.app, "beep") and self.app.beep("ok")
+
+    def apply_translations(self):
+        if self._busy: return
+        todo = [x for x in self._items if x["trans"].strip() or (x["fp"], x["path"], x["field"], x["orig"]) in self._dirty_keys]
+        if not todo: return self.app.toast("⚠ 没有需要写入的修改", "warn", 2200)
+        gui = find_tool_exe("AssetDiff") or resolve_tool_with_cfg(self.app, "UAssetGUI")
+        if not gui: return self.app.toast("⚠ 未找到 UAssetGUI / AssetDiff 解析工具", "warn", 2400)
+        ue_cli, usm = _to_cli_ue(resolve_home_param(self.app, TAG, "引擎", "打包引擎")), resolve_home_param(self.app, TAG, "字典", "全局符号字典")
+        wk_d = resolve_home_param(self.app, TAG, "工作区目录", "文件夹03_打包工作区")
+        to_wk = self.chk_to_wk.isChecked()
+        auto_fnt = bool(getattr(self, "sw_auto_font", None) and self.sw_auto_font.isChecked())
+        src_01_d = resolve_home_param(self.app, TAG, "原文件目录", "文件夹01_游戏原文件")
+        raw_fnt = self.ed_def_font.text().strip() if getattr(self, "ed_def_font", None) else ""
+        tgt_fnt = (_detect_src01_font(src_01_d) or "/Engine/EngineFonts/Roboto") if (not raw_fnt or raw_fnt == "/Engine/EngineFonts/Roboto") else raw_fnt
+        by_fp = {}
+        for x in todo: by_fp.setdefault(x["fp"], []).append(x)
+        self._busy = True; self.btn_apply.setEnabled(False)
+        self.lbl_stat.setText(f"⏳ 正在并发写入 {len(by_fp)} 个资产文件，请稍候...")
+        def _bg_write():
+            engine = UAssetPatchEngine(self)
+            ctx = {"ue_cli": ue_cli, "usm_p": usm, "gui_exe": gui, "make_bak": bool(to_wk), "allow_whole": False, "dual_json": False, "resolve_asset_fn": lambda *_: ""}
+            def _write_one(pair):
+                src_fp, edits = pair
+                dst_fp = os.path.join(wk_d, edits[0]["rel"]) if to_wk else src_fp
+                st_s, _ = os.path.splitext(src_fp); st_d, _ = os.path.splitext(dst_fp)
+                if clean_path(src_fp) != clean_path(dst_fp): copy_asset_bundle(st_s, st_d, overwrite=False)
+                rep_map = {(x["path"], x["field"], x["orig"]): (x["trans"].strip() or x["orig"]) for x in edits}
+                ops = [{"kind": "text_patch", "row_idx": -1, "prop": "__TEXT_PATCH__", "rep_map": rep_map}]
+                if auto_fnt:
+                    ops.append({"kind": "special", "sp_type": "MOD_FONT_REPLACE", "row_idx": -1, "prop": "__MOD_FONT_REPLACE__", "new_val": tgt_fnt})
+                rec = {"ap": edits[0]["rel"], "ua_fp": dst_fp, "exp_idx": 1, "obj_name": "", "ops": ops}
+                st_c, _, _, _, _ = process_file_group(engine, dst_fp, [rec], 1, ctx)
+                return 1 if st_c == "ok" else 0
+            ok_f = 0
+            try:
+                with ThreadPoolExecutor(max_workers=get_bg_worker_count(self.app)) as pool:
+                    ok_f = sum(pool.map(_write_one, by_fp.items()))
+            finally:
+                def _done():
+                    if not getattr(self, "_alive", False): return
+                    self._busy = False; self.btn_apply.setEnabled(True)
+                    if ok_f > 0:
+                        self._dirty_keys.clear()
+                        if to_wk and self.cmb_src.currentIndex() != 1:
+                            self.cmb_src.blockSignals(True); self.cmb_src.setCurrentIndex(1); self.cmb_src.blockSignals(False)
+                        self._save_draft()
+                        if (hp := self.app.shared.get("home_page")) and hasattr(hp, "_archive_new_baks"):
+                            hp._archive_new_baks(wk_d)
+                            hasattr(hp, "_save_ws_ledger") and hp._save_ws_ledger(f"MOD翻译写入: 成功 {ok_f} 个资产文件")
+                    self._update_stat_bar()
+                    self.app.emit("ws_files_changed"); self.app.beep("ok" if ok_f else "err"); self.app.toast(f"✅ 已成功写入 {ok_f} 个资产文件！" if ok_f else "❌ 写入失败，已自动回滚原文件", "ok" if ok_f else "err", 2600)
+                self.app.ui_call(_done)
+        threading.Thread(target=_bg_write, daemon=True).start()
+    def _draft_file(self) -> str:
+        return os.path.join(resolve_home_param(self.app, TAG, "扫描目录", "文件夹02_MOD解包" if self.cmb_src.currentIndex() == 0 else "文件夹03_打包工作区"), "_翻译草稿.json")
+
+    def _save_draft(self):
+        try:
+            mp = {f"{x['rel']}|{x['path']}|{x['orig']}": x["trans"] for x in self._items if x.get("trans", "").strip()}
+            os.makedirs(to_win_long_path(os.path.dirname(self._draft_file())), exist_ok=True); open(to_win_long_path(self._draft_file()), "w", encoding="utf-8").write(json.dumps(mp, ensure_ascii=False, indent=2))
+        except Exception: pass
+
+    def _load_draft(self, items: list):
+        try:
+            if os.path.isfile(df := to_win_long_path(self._draft_file())):
+                mp = json.load(open(df, "r", encoding="utf-8"))
+                for x in items:
+                    if (v := mp.get(f"{x['rel']}|{x['path']}|{x['orig']}")): x["trans"] = v
+        except Exception: pass
+
+def setup(app):
+    shell = QWidget(); lay = QVBoxLayout(shell); lay.setContentsMargins(0, 0, 0, 0)
+    app.add_tab(shell, META["名称"], META["顺序"])
+    def _ensure_built():
+        if not hasattr(shell, "_real_ui"):
+            ui = ModLocalizeUI(app); shell._real_ui = ui; app.shared["mod_trans_page"] = ui; lay.addWidget(ui)
+        return shell._real_ui
+    app.shared["mod_trans_page"] = shell
+    if hasattr(app, "win") and getattr(app.win, "tabs", None):
+        app.win.tabs.currentChanged.connect(lambda _: app.win.tabs.currentWidget() is shell and _ensure_built())
+    def _cleanup_trans():
+        if hasattr(shell, "_real_ui"):
+            u = shell._real_ui; u._alive = False
+            for tm in (getattr(u, "_tm_draft", None), getattr(u, "_btn_anim_tm", None), getattr(u, "_tr_refit_tm", None)):
+                if tm: tm.stop()
+        app.shared.pop("mod_trans_page", None); shell.deleteLater()
+    app.on_unload(_cleanup_trans)
