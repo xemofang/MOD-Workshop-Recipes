@@ -1,15 +1,16 @@
 {
   "app": {
-    "version": "0.3.61213",
-    "changelog": "主程序已是最新",
-    "download_url": ""
+    "version": "0.3.61212",
+    "changelog": "当前主程序已是最新"
   },
   "plugins": [
     {
       "name": "工坊",
       "file": "工坊.py",
+      "raw_path": "plugins/工坊.txt",
       "version": "0.6.12.13",
-      "raw_path": "plugins/工坊.py"
+      "changelog": "优化云端配方同步与缓存管理"
     }
   ]
 }
+
