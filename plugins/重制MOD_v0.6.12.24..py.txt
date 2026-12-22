@@ -1,0 +1,1773 @@
+# -*- coding: utf-8 -*-
+from _动效引擎 import FX_KEYS, lerp_color as _qcolor_lerp
+import os, re, json, math, time, ctypes, shutil, tempfile, threading, subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from PySide6.QtCore import Qt, QSize, QTimer, Signal, QEvent, QVariantAnimation, QEasingCurve, QPointF, QFileSystemWatcher
+from PySide6.QtGui import QFont, QColor, QPainter, QPen, QPolygonF, QFontMetrics, QPixmap
+from PySide6.QtWidgets import (
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QScrollArea, QLabel, QPushButton,
+    QComboBox, QLineEdit, QPlainTextEdit, QFrame, QTableWidget,
+    QTableWidgetItem, QHeaderView, QAbstractItemView, QProgressBar, QFileDialog, QSizePolicy, QStyledItemDelegate, QStyle, QInputDialog
+)
+from _自动写入引擎 import backup_asset_bundle, delete_asset_bundle, copy_asset_bundle, archive_new_baks, list_bak_versions, undo_asset_one_step
+from _公共库 import WORKSPACE_DIR, _infer_proj_dir, register_home_provider, invoke_shared_action, GLOBAL_CFG_SEC, get_global_param, set_global_param, clean_path, to_win_long_path, safe_short_path, rel_content, fast_count_files as _fast_count_files, resolve_tool_with_cfg, find_tool_exe, format_tool_cmd, build_or_load_src_index, _PERSIST_INDEX_CACHE, uasset_to_json, pin_bg_thread, _PHYS_CORE_CNT, translate_tool_error
+from _界面库 import _get_host_palette, apply_pb_theme as _apply_pb_theme, get_table_line_colors, SearchLineEdit, format_ue_path_aligned, ToggleSwitch, ThemedTableWidget, FeedbackButton, DropLineEdit, extract_mime_paths, lock_no_squeeze, ask_yes_no_sync, _ui_ratio, enable_rubber_band_select, enable_smooth_scroll, ThemedCheckBox, StyledActionBtn, ThemedMenu, arm_confirm
+from _资产查看器 import _UASSET_VAL_CACHE, _mk_readonly_item, UAssetInspector, prefetch_uasset_async
+
+class _FileGroupDelegate(QStyledItemDelegate):
+    def __init__(self, tbl: QTableWidget, app):
+        super().__init__(tbl); self._tbl, self._app = tbl, app
+    def sizeHint(self, option, index):
+        return QSize(self._tbl.columnWidth(index.column()), self._tbl.rowHeight(index.row()) or 32)
+    def paint(self, painter, option, index):
+        r, c, tot_c = index.row(), index.column(), self._tbl.columnCount()
+        it0 = self._tbl.item(r, 0); pos_flag = (it0.data(Qt.UserRole + 1) or "") if it0 else ""
+        if not pos_flag: super().paint(painter, option, index); return
+        opt = type(option)(option); is_sel = bool(opt.state & QStyle.State_Selected)
+        if bool(it0 and it0.data(Qt.UserRole + 3)) and not is_sel:
+            st = QColor(self._tbl.palette().mid().color()); st.setAlpha(26); painter.fillRect(opt.rect, st)
+        if c == 3 and index.data(Qt.UserRole + 2) == "elide_left":
+            raw_t, w_a = str(index.data(Qt.DisplayRole) or ""), max(40, opt.rect.width() - 14)
+            cs = "\n".join(format_ue_path_aligned(raw_t.splitlines(), opt.fontMetrics, w_a))
+            self.initStyleOption(opt, index); opt.text = ""; QApplication.style().drawControl(QStyle.CE_ItemViewItem, opt, painter, self._tbl)
+            painter.save(); painter.setFont(opt.font); fg_d = index.data(Qt.ForegroundRole)
+            fg_c = fg_d.color() if hasattr(fg_d, "color") else (fg_d if isinstance(fg_d, QColor) else opt.palette.text().color())
+            painter.setPen(opt.palette.highlightedText().color() if is_sel else fg_c); painter.drawText(opt.rect.adjusted(7, 0, -7, 0), Qt.AlignVCenter | Qt.AlignLeft, cs); painter.restore()
+        else: super().paint(painter, opt, index)
+        fg_h = (getattr(self._app, "theme_palette", {}) or {}).get("fg") or self._tbl.palette().text().color().name()
+        bd_m = QColor(fg_h); bd_m.setAlpha(155); pm, pg = QPen(bd_m, 1.0), QPen(get_table_line_colors(self._tbl, self._app)["grid_qcolor"], 1.0)
+        rc, fc = option.rect, (1 if self._tbl.isColumnHidden(0) else 0)
+        if not is_sel:
+            painter.setPen(pg)
+            if "B" not in pos_flag: painter.drawLine(rc.left(), rc.bottom(), rc.right(), rc.bottom())
+            if c > fc: painter.drawLine(rc.left(), rc.top(), rc.left(), rc.bottom())
+        if "T" in pos_flag or "B" in pos_flag:
+            painter.setPen(pm); hk = min(8, rc.height() // 3)
+            if "T" in pos_flag:
+                painter.drawLine(rc.left(), rc.top(), rc.right(), rc.top())
+                if c == fc: painter.drawLine(rc.left(), rc.top(), rc.left(), rc.top() + hk)
+                elif c == tot_c - 1: painter.drawLine(rc.right(), rc.top(), rc.right(), rc.top() + hk)
+            if "B" in pos_flag:
+                if r == self._tbl.rowCount() - 1: painter.drawLine(rc.left(), rc.bottom(), rc.right(), rc.bottom())
+                if c == fc: painter.drawLine(rc.left(), rc.bottom(), rc.left(), rc.bottom() - hk)
+                elif c == tot_c - 1: painter.drawLine(rc.right(), rc.bottom(), rc.right(), rc.bottom() - hk)
+META = {"名称": "重制MOD", "版本": "0.6.12.23", "尺寸": (950, 650), "顺序": 20}
+TAG = META["名称"]
+DEFAULT_PAK = "FSD-WindowsNoEditor_ToolBox_Mods_P.pak"
+PAK_VERS = ["UE 4.27 (V11)", "UE 4.26 (V11)", "UE 5.0 ~ 5.3 (V11)", "UE 5.4 ~ 5.5+ (V11)", "UE 4.25 (V9)", "UE 4.23 ~ 4.24 (V8B)", "UE 4.22 (V8A)", "UE 4.21 (V7)", "UE 4.20 (V5)", "UE5 IoStore (Retoc三件套)"]
+WORK_DIRS = [
+    ("01_游戏原文件", "游戏原始MOD解包基准库（清理工作区时永久保留）"),
+    ("02_MOD解包", "存放MOD解包还原出的完整路径结构（FSD\\Content\\...）"),
+    ("03_打包工作区", "存放校对提取的最新原版 .uasset + .uexp，修改后直接用于打包"),
+    ("04_文件差异对比", "自动对比新旧文件生成的同名同路径修改坐标报告 (.txt)"),
+    ("05_成品Pak输出", "存放最终打包生成的 .pak 成品文件（清理工作区时永久保留）"),
+]
+
+
+from _差异分析引擎 import parse_ue, run_diff_pipeline, detect_uasset_category
+
+class SpinRefreshButton(QPushButton):
+    def __init__(self, text: str = "刷新", parent=None):
+        super().__init__(text, parent); self._angle, self._press_s = 0.0, 1.0
+        self._anim = QVariantAnimation(self); self._anim.setDuration(560); self._anim.setEasingCurve(QEasingCurve.OutBack)
+        self._anim.valueChanged.connect(lambda v: (setattr(self, "_angle", float(v)), self.update()))
+        self._p_anim = QVariantAnimation(self); self._p_anim.setDuration(140); self._p_anim.setEasingCurve(QEasingCurve.OutQuad)
+        self._p_anim.valueChanged.connect(lambda v: (setattr(self, "_press_s", float(v)), self.update())); self.apply_scale()
+    def apply_scale(self, r: float = 0.0):
+        self._sc = r if r > 0 else _ui_ratio()
+        self.setStyleSheet(f"QPushButton {{ padding-left: {round(22 * self._sc)}px; padding-right: {round(10 * self._sc)}px; text-align: center; }}")
+        self.updateGeometry()
+    def sizeHint(self): sh = super().sizeHint(); sc = getattr(self, "_sc", 1.0); return QSize(sh.width() + round(16 * sc), sh.height())
+    def mousePressEvent(self, e):
+        super().mousePressEvent(e); self._p_anim.stop(); self._p_anim.setStartValue(self._press_s); self._p_anim.setEndValue(0.93); self._p_anim.start()
+    def mouseReleaseEvent(self, e):
+        super().mouseReleaseEvent(e); self._p_anim.stop(); self._p_anim.setStartValue(self._press_s); self._p_anim.setEndValue(1.0); self._p_anim.start()
+    def spin(self): self._anim.stop(); self._anim.setStartValue(0.0); self._anim.setEndValue(360.0); self._anim.start()
+    def paintEvent(self, event):
+        sc = getattr(self, "_sc", 1.0)
+        super().paintEvent(event); pt = QPainter(self); pt.setRenderHint(QPainter.Antialiasing, True)
+        tw = self.fontMetrics().horizontalAdvance(self.text()); cx = (self.width() - tw + round(12 * sc)) / 2.0 - round(11 * sc)
+        pt.translate(max(13.0 * sc, cx), self.height() / 2.0); pt.scale(self._press_s, self._press_s); pt.rotate(self._angle); rad = round(5.2 * sc)
+        col = self.palette().buttonText().color(); pt.setPen(QPen(col, max(1.5, 1.6 * sc), Qt.SolidLine, Qt.RoundCap))
+        pt.drawArc(-rad, -rad, rad * 2, rad * 2, 35 * 16, 285 * 16); pt.setBrush(col); pt.setPen(Qt.NoPen)
+        pt.drawPolygon(QPolygonF([QPointF(5.7 * sc, -2.4 * sc), QPointF(2.3 * sc, -5.2 * sc), QPointF(6.8 * sc, -5.9 * sc)])); pt.end()
+
+class DirOverviewCard(QFrame):
+    files_dropped = Signal(str, list); drag_left = Signal()
+    def __init__(self, name: str, folder: str, parent=None):
+        super().__init__(parent); self.name, self.folder = name, folder; self._hovered = self._dragging = False; self._rad = 8; self._scale = 1.0
+        self._cur_bg, self._cur_bd, self._cur_thick = self.palette().base().color(), self.palette().mid().color(), False
+        self._base_args = (self.palette().base().color().name(), self.palette().mid().color().name(), False, False, None, None)
+        self.setAcceptDrops(True); self.setCursor(Qt.PointingHandCursor); self.setMinimumHeight(62)
+        if not hasattr(DirOverviewCard, "_shared_timer"):
+            DirOverviewCard._shared_cards = set()
+            DirOverviewCard._shared_timer = QTimer(); DirOverviewCard._shared_timer.setTimerType(Qt.CoarseTimer)
+            DirOverviewCard._shared_timer.timeout.connect(lambda: [cd._tick_pulse() for cd in list(DirOverviewCard._shared_cards)])
+        self._p_timer = DirOverviewCard._shared_timer
+        lay = QVBoxLayout(self); lay.setContentsMargins(12, 9, 12, 9); lay.setSpacing(4)
+        self.lbl_title = QLabel(f"📁 {name}"); self.lbl_cnt = QLabel("统计中..."); lay.addWidget(self.lbl_title); lay.addWidget(self.lbl_cnt)
+    def _tp(self) -> dict:
+        app = getattr(self.window(), "app", None); tp = getattr(app, "theme_palette", {}) or {}
+        fx = app.shared.get("theme_fx") if (app and getattr(app, "theme_mode", "") == "自定义" and isinstance(app.shared.get("theme_fx"), dict)) else {}
+        return {**tp, **fx}
+    def _tick_pulse(self):
+        if not self._dragging: DirOverviewCard._shared_cards.discard(self); (not DirOverviewCard._shared_cards and self._p_timer.stop()); return
+        tp = self._tp(); t = (math.sin(time.perf_counter() * 5.2 * float(tp.get("pulse_speed", 1.0) or 1.0)) + 1.0) / 2.0
+        zk = "zone_in"
+        z = tp.get(zk) or tp.get("zone_in") or {"bg": tp.get("card", self.palette().base().color().name()), "hover": tp.get("btn_hover", self.palette().midlight().color().name()), "bd": tp.get("accent", self.palette().highlight().color().name())}
+        self._apply_colors(_qcolor_lerp(z["bg"], z["hover"], t), _qcolor_lerp(z["bd"], z.get("fg", z["bd"]), t), True, z.get("fg"), z.get("sub"))
+    def _stop_drag_pulse(self): self._dragging = False; DirOverviewCard._shared_cards.discard(self); (not DirOverviewCard._shared_cards and self._p_timer.stop()); self._refresh_visual()
+    def paint_card(self, bg: str, bd: str, thick: bool = False, dark: bool = False, fg_ov: str = None, sub_ov: str = None):
+        self._base_args = (bg, bd, thick, dark, fg_ov, sub_ov)
+        if not self._dragging: self._refresh_visual()
+    def _refresh_visual(self):
+        if self._dragging: return
+        bg, bd, thick, _, fg_ov, sub_ov = self._base_args; tp = self._tp()
+        if self._hovered: self._apply_colors(QColor(tp.get("card", bg)), QColor(tp.get("accent") or self.palette().highlight().color().name()), True, None, None)
+        else: self._apply_colors(QColor(bg), QColor(bd), thick, fg_ov, sub_ov)
+    def _apply_colors(self, bg: QColor, bd: QColor, thick: bool, fg_ov: str = None, sub_ov: str = None):
+        self._cur_bg, self._cur_bd, self._cur_thick = bg, bd, thick; sc = getattr(self, "_scale", 1.0); tp = self._tp()
+        fg = fg_ov or tp.get("fg") or self.palette().text().color().name(); sub = sub_ov or tp.get("sub") or self.palette().placeholderText().color().name()
+        s1, s2 = f"font-weight:bold;font-size:{round(13*sc)}px;color:{fg};background:transparent;", f"font-weight:bold;font-size:{round(12*sc)}px;color:{sub};background:transparent;"
+        if self.lbl_title.styleSheet() != s1: self.lbl_title.setStyleSheet(s1)
+        if self.lbl_cnt.styleSheet() != s2: self.lbl_cnt.setStyleSheet(s2)
+        self.update()
+    def paintEvent(self, e):
+        w, h = self.width(), self.height()
+        if w <= 0 or h <= 0: return
+        dpr = self.devicePixelRatioF()
+        pw, ph = round(w * dpr), round(h * dpr)
+        key = (pw, ph, self._rad, self._cur_thick, self._cur_bg.rgba(), self._cur_bd.rgba())
+        if getattr(self, "_pm_key", None) != key:
+            self._pm_key = key
+            pm = QPixmap(pw, ph); pm.setDevicePixelRatio(dpr); pm.fill(Qt.transparent)
+            pt = QPainter(pm); pt.setRenderHint(QPainter.Antialiasing, True); rad = float(self._rad)
+            pt.setPen(Qt.NoPen); pt.setBrush(self._cur_bd); pt.drawRoundedRect(0, 1, w, h - 1, rad, rad)
+            pt.setPen(QPen(self._cur_bd, 1.6 if self._cur_thick else 1.0)); pt.setBrush(self._cur_bg); pt.drawRoundedRect(1, 1, w - 2, h - 3.5, rad, rad); pt.end()
+            self._pm_cache = pm
+        out = QPainter(self); out.drawPixmap(0, 0, self._pm_cache); out.end()
+    def enterEvent(self, e): self._hovered = True; self._refresh_visual(); super().enterEvent(e)
+    def leaveEvent(self, e): self._hovered = False; self._refresh_visual(); super().leaveEvent(e)
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton: os.makedirs(to_win_long_path(self.folder), exist_ok=True); os.startfile(clean_path(self.folder))
+        super().mousePressEvent(e)
+    def dragEnterEvent(self, e):
+        ps_d = extract_mime_paths(e.mimeData())
+        has_pak = any(os.path.isfile(to_win_long_path(x)) and x.lower().endswith((".pak", ".utoc")) for x in ps_d)
+        if ps_d and not (has_pak and self.name in ("04_文件差异对比", "05_成品Pak输出")):
+            self._dragging = True; DirOverviewCard._shared_cards.add(self); self._tick_pulse(); (not self._p_timer.isActive() and self._p_timer.start(max(25, int(getattr(getattr(self.window(), 'app', None), 'frame_interval', 25) or 25)))); e.acceptProposedAction()
+        else: e.ignore()
+    def dragLeaveEvent(self, e): self._stop_drag_pulse(); self.drag_left.emit(); super().dragLeaveEvent(e)
+    def dropEvent(self, e):
+        self._stop_drag_pulse(); self.drag_left.emit()
+        if ps := extract_mime_paths(e.mimeData()): self.files_dropped.emit(self.name, ps); e.acceptProposedAction()
+class DiffAutoWritePanel(QWidget):
+    def __init__(self, app, host):
+        super().__init__()
+        self.app, self.host, self._alive = app, host, True
+        self._items, self._disp_rows, self._expanded, self._tree_mode, self._busy = [], [], set(), bool(get_global_param(app, "默认展开树层级", False)), False
+        self._build_ui()
+
+    def _build_ui(self):
+        r = _ui_ratio()
+        lay = QVBoxLayout(self); lay.setContentsMargins(round(8 * r), round(8 * r), round(8 * r), round(8 * r)); lay.setSpacing(round(8 * r))
+        top = QHBoxLayout(); top.setSpacing(round(8 * r))
+        self.ed_find = SearchLineEdit("输入文件名、节点或修改内容实时过滤...")
+        self.ed_find.textChanged.connect(self._render_rows)
+        self.b_exp = QPushButton("⊟ 收起树层级" if self._tree_mode else "⊞ 展开树层级"); self.b_exp.setCursor(Qt.PointingHandCursor)
+        self.b_exp.clicked.connect(lambda: (setattr(self, "_tree_mode", not self._tree_mode), self._expanded.clear(), self.b_exp.setText("⊟ 收起树层级" if self._tree_mode else "⊞ 展开树层级"), self._render_rows()))
+        self.b_scan = SpinRefreshButton("重新扫描"); self.b_scan.clicked.connect(lambda: self.scan_reports(True))
+        for w in (self.ed_find, self.b_exp, self.b_scan): top.addWidget(w, 1 if w is self.ed_find else 0)
+        lay.addLayout(top)
+        self.tbl = ThemedTableWidget(["自动修改", "文件名", "修改", "详细内容"], app=self.app, row_height=34); self.tbl.horizontalHeader().setFixedHeight(max(28, round(32 * r)))
+        self.tbl.setShowGrid(False); self.tbl.setItemDelegate(_FileGroupDelegate(self.tbl, self.app))
+        self.tbl.set_col_schema(["fit_once|lock", "fit_once", "stretch", "stretch"])
+        self.tbl.setSelectionBehavior(QAbstractItemView.SelectRows); self.tbl.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.tbl.setEditTriggers(QAbstractItemView.NoEditTriggers); enable_smooth_scroll(self.tbl)
+        self.tbl.installEventFilter(self); self.tbl.viewport().installEventFilter(self)
+        def _on_diff_sel_pre():
+            rs = [i.row() for i in self.tbl.selectionModel().selectedRows()] if self.tbl.selectionModel() else []
+            fps = {self._disp_rows[r][2].get("ua_fp", "") for r in rs if 0 <= r < len(self._disp_rows) and self._disp_rows[r][2].get("ua_fp")}
+            if len(fps) == 1: prefetch_uasset_async(self.app, next(iter(fps)), self.host.cmb_pver.currentText())
+        self.tbl.itemSelectionChanged.connect(_on_diff_sel_pre)
+        self.tbl.cellClicked.connect(self._on_cell_click); self.tbl.cellDoubleClicked.connect(self._on_cell_dbl)
+        self.tbl.setContextMenuPolicy(Qt.CustomContextMenu); self.tbl.customContextMenuRequested.connect(self._on_ctx_menu)
+        lay.addWidget(self.tbl, 1)
+        pal0 = self.host._get_step_pal()
+        self.lbl_stat = QLabel("⏳ 等待扫描差异报告...")
+        self.pb = QProgressBar(); self.pb.setRange(0, 100); self.pb.setValue(0); self.pb.setFixedHeight(max(18, round(22 * r))); _apply_pb_theme(self.pb, self.app, False)
+        r_p1 = QHBoxLayout(); r_p1.setSpacing(round(8 * r)); self.lbl_pb = QLabel("⚡ 极速扫荡:"); self.lbl_pb.setStyleSheet("font-weight: bold;")
+        r_p1.addWidget(self.lbl_pb); r_p1.addWidget(self.pb, 1)
+        self.btn_apply = StyledActionBtn("⚡ 一键应用选中修改", pal0["step4"], height=round(38 * r)); self.btn_apply._warn_theme = pal0["step4_warn"]
+        self.btn_apply.setFixedWidth(round(360 * r)); self.btn_apply.clicked.connect(self.run_auto_chain)
+        r_bot = QHBoxLayout(); r_bot.addStretch(1); r_bot.addWidget(self.btn_apply); r_bot.addStretch(1)
+        lay.addWidget(self.lbl_stat); lay.addLayout(r_p1); lay.addLayout(r_bot)
+
+    def apply_scale(self, r: float = 0.0):
+        r = r if r > 0 else _ui_ratio()
+        if hasattr(self, "b_scan"): self.b_scan.apply_scale(r)
+        if hasattr(self, "pb"): self.pb.setFixedHeight(max(18, round(22 * r))); _apply_pb_theme(self.pb, self.app, self.pb.value() >= 100)
+        if hasattr(self, "btn_apply"):
+            self.btn_apply._scale = r; self.btn_apply._bg_cache_key = None
+            nt = self.btn_apply._title
+            self.btn_apply.setFixedSize(max(round(360 * r), self.btn_apply.fontMetrics().horizontalAdvance(nt) + round(56 * r)), round(38 * r))
+        if hasattr(self, "tbl"): self.tbl.horizontalHeader().setFixedHeight(max(28, round(32 * r))); self._render_rows()
+
+    def _status_brush(self, ico: str):
+        tp, pal = _get_host_palette(self), self.palette()
+        if ico in ("🔵", "📝"): return QColor(tp.get("accent") or pal.highlight().color().name())
+        if ico in ("🟢", "✅"): return QColor((tp.get("zone_out") or {}).get("sub") or tp.get("accent") or pal.highlight().color().name())
+        if ico in ("🟠", "🟡", "🔴", "⚠"): return QColor((tp.get("zone_warn") or {}).get("sub") or tp.get("sub") or pal.text().color().name())
+        return None
+
+    def _open_term_dlg(self, it: dict, focus_fp: str = ""):
+        if not any(o.get("kind") == "term" for o in (it.get("ops") or [])):
+            ap0 = it.get("ap")
+            it = next((x for x in self._items if x.get("ap") == ap0 and any(o.get("kind") == "term" for o in (x.get("ops") or []))), it)
+        if not hasattr(self.host, "store"):
+            pnl = self
+            class _ProxyStore:
+                def __init__(self): self.records, self.view_rows = pnl._items, list(range(len(pnl._items)))
+                def notify_rec_edited(self, _vr=0):
+                    it["checked"] = bool(it.get("ua_fp") and any(not o.get("_skipped") for o in it.get("ops", [])))
+                    pnl._render_rows(); pnl.emit_stats()
+            self.host.store = _ProxyStore()
+        else:
+            self.host.store.records = self._items; self.host.store.view_rows = list(range(len(self._items)))
+        if not hasattr(self, "_insp"): self._insp = UAssetInspector(self.host)
+        vr = self._items.index(it) if it in self._items else 0
+        self._insp._open_term_editor(vr, it, focus_fp)
+        self._render_rows(); self.emit_stats()
+    def emit_stats(self):
+        sel_g = [x for x in self._items if x.get("checked") and not x.get("_skipped") and any(o.get("checked", True) and not o.get("_skipped") for o in x["ops"])]
+        cplx = sum(1 for x in sel_g if x.get("has_cplx"))
+        self.lbl_stat.setText(f"📊 共合并 {len(self._items)} 组导出修改  |  待应用 {len(sel_g)} 组（涉及 {len({x['ap'] for x in sel_g})} 个资产文件）" + (f"  |  ⚠ 含 {cplx} 处特殊结构(B轮集中攻克)" if cplx > 0 else ""))
+        if not self._busy and hasattr(self, "btn_apply"):
+            pal = self.host._get_step_pal(); nt = f"⚠ 一键应用选中修改（含 {cplx} 处特殊结构）" if cplx > 0 else "⚡ 一键应用选中修改"
+            self.btn_apply._warn_theme = pal["step4_warn"]; self.btn_apply._title = nt; self.btn_apply.set_theme(pal["step4_warn"] if cplx > 0 else pal["step4"])
+            r = _ui_ratio(); self.btn_apply.setFixedSize(max(round(360 * r), self.btn_apply.fontMetrics().horizontalAdvance(nt) + round(56 * r)), round(38 * r))
+        if hasattr(self.host, "_set_diff_tab_pulse"): self.host._set_diff_tab_pulse(len(sel_g) > 0, cplx > 0)
+        self.app.emit("ap_state_changed", "idle", len(sel_g), len(self._items), cplx)
+
+    def scan_reports(self, manual: bool = False):
+        if self._busy: return
+        if manual and hasattr(self, "b_scan"): self.b_scan.spin()
+        diff_d, wk_d = self.host.dirs["04_文件差异对比"], self.host.dirs["03_打包工作区"]
+        loc_g, meta_g = bool(get_global_param(self.app, "算法_本地化文本保护", True)), bool(get_global_param(self.app, "算法_高危元数据保护", True))
+        allow_cats = {k for k in ("保护类别_蓝图字节码", "保护类别_嵌套子组件", "保护类别_本地化文本", "保护类别_曲线数据表", "保护类别_材质参数", "保护类别_二进制资产") if not bool(get_global_param(self.app, k, True))}
+        def _bg():
+            from _自动写入引擎 import scan_workspace_records
+            out = []
+            recs, _ = scan_workspace_records(diff_d, wk_d, True, loc_g, meta_g, allow_cats)
+            for rec in recs:
+                if rec.get("_ws_only"): continue
+                ops = rec.get("ops") or []
+                for o in ops: o.setdefault("checked", not bool(o.get("_skipped")))
+                has_c = bool(rec.get("has_complex")) or any(o.get("kind") in ("special", "kismet") or str(o.get("sp_type", "")).startswith(("S01", "S02", "S03", "S04", "S05")) for o in ops)
+                sk_all = bool(rec.get("_skipped")) or not any(o.get("checked") for o in ops)
+                out.append({"ap": rec.get("ap", ""), "ua_fp": rec.get("ua_fp", ""), "txt_fp": rec.get("txt_fp", ""), "exp_idx": rec.get("exp_idx", 1), "obj_name": rec.get("obj_name", ""), "tree_full": rec.get("tree_full", ""), "ops": ops, "summary": rec.get("summary", ""), "checked": not sk_all, "has_cplx": has_c, "status": "⏭ 已跳过" if sk_all else ("📝 待写入" if rec.get("ua_fp") else "🔴 缺文件")})
+            def _apply():
+                if not self._alive: return
+                self._items = out; self._render_rows(); self.emit_stats()
+            self.app.ui_call(_apply)
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _render_rows(self, *_):
+        kw, drows, fgrps = self.ed_find.text().strip().lower(), [], {}
+        for idx, it in enumerate(self._items):
+            if kw and kw not in f"{it['ap']} {it['obj_name']} {it['summary']} {it['ops']}".lower(): continue
+            fgrps.setdefault(it["ap"], []).append((idx, it))
+        for ap, pairs in fgrps.items():
+            gi0, it0 = pairs[0]; sk_all = all(x.get("_skipped") for _, x in pairs); is_exp = self._tree_mode or (ap in self._expanded)
+            has_t = any(o.get("kind") == "term" for _, x in pairs for o in x["ops"])
+            drows.append(("hdr", gi0, it0, "⏭ 已锁定跳过" if sk_all else ("▾ 收起树层级" if is_exp else "▸ 展开树层级"), "" if sk_all else ("🏷 词条编辑" if has_t else ""), True, None))
+            if sk_all: continue
+            if is_exp: drows.append(("tree", gi0, it0, "导出数据 (Export Data)", "", False, None))
+            for gi, it in pairs:
+                if is_exp:
+                    for ln in it.get("tree_full", "").splitlines():
+                        if (sl := ln.strip()) and "Export Data" not in sl and sl != "AssetPath":
+                            drows.append(("tree", gi, it, ("        " + sl) if not sl.startswith(("Export ", "数据")) else (("    " + sl) if sl.startswith("数据") else sl), "", False, None))
+                for op in it["ops"]:
+                    if op.get("kind") == "term":
+                        act, pr = op.get("act"), op.get("prop") or ""
+                        c2, c3 = (f"[替换词条] {pr}\n原版 ➔ 改为", f"原: {op.get('target_fp','')}\n改: {op.get('new_fp','')}") if act == "rep" else (f"{('[删除词条]' if act=='del' else '[新增词条]')} {pr}", op.get("target_fp", ""))
+                    elif op.get("kind") in ("special", "kismet"):
+                        c2, c3 = f"[{op.get('sp_type') or '特殊结构'}] {op.get('prop','')}", f"{op.get('old_val','')}  ➔  改为: {op.get('new_val','')}"
+                    else:
+                        ri = op.get("row_idx", -1); c2 = f"{f'第 {ri} 行 = ' if ri >= 0 else ''}{op.get('prop','')}"; c3 = f"原版 {op.get('cur_val','')}  ➔  改为: {op.get('new_val','')}"
+                    drows.append(("op", gi, it, c2, c3, False, op))
+        self._disp_rows = drows; self.tbl.setUpdatesEnabled(False); self.tbl.blockSignals(True); self.tbl.setRowCount(len(drows)); hl_c = self.palette().highlight().color()
+        for r, (rk, gi, it, c2, c3, is_f, op) in enumerate(drows):
+            st = "⏭ 已跳过(锁死)" if it.get("_skipped") else it["status"]; ico, _, tail = st.partition(" ")
+            it0_w = _mk_readonly_item((f"● {tail}" if tail else st) if is_f else "", Qt.AlignCenter, color=(self._status_brush(ico) if is_f else None), role_data={Qt.UserRole: gi})
+            nxt_f = True if r == len(drows) - 1 else drows[r + 1][5]
+            it0_w.setData(Qt.UserRole + 1, ("T" if is_f else "") + ("B" if nxt_f else "") + "M"); it0_w.setData(Qt.UserRole + 3, bool(it.get("_skipped") or (isinstance(op, dict) and op.get("_skipped"))))
+            bn = re.sub(r"\.uasset$", "", os.path.basename(it["ap"]), flags=re.I)
+            it1_w = _mk_readonly_item(bn if is_f else "", bold=is_f); it1_w.setToolTip(it["ua_fp"] or it["ap"])
+            it2_w = _mk_readonly_item(c2, bold=(rk == "hdr" or (rk == "tree" and c2.startswith("Export "))), color=(hl_c if rk == "hdr" else None))
+            it3_w = _mk_readonly_item(c3, align=(Qt.AlignVCenter | Qt.AlignLeft), bold=(rk == "hdr" and bool(c3)), color=(hl_c if (rk == "hdr" and c3) else None), role_data=({Qt.UserRole + 2: "elide_left"} if (rk == "op" and isinstance(op, dict) and op.get("kind") == "term") else None))
+            for c, w in enumerate((it0_w, it1_w, it2_w, it3_w)): self.tbl.setItem(r, c, w)
+        self.tbl.verticalHeader().setDefaultSectionSize(round((42 if any("\n" in x[4] for x in drows) else 32) * _ui_ratio()))
+        self.tbl.blockSignals(False); self.tbl.setUpdatesEnabled(True); self.tbl.apply_col_schema()
+
+    def _on_cell_click(self, r: int, col: int):
+        if not (0 <= r < len(self._disp_rows)): return
+        rk, _, it, _, c3, _, _ = self._disp_rows[r]
+        if rk == "hdr" and col in (1, 2): (self._expanded.remove(it["ap"]) if it["ap"] in self._expanded else self._expanded.add(it["ap"])); self._render_rows()
+        elif rk == "hdr" and col == 3 and c3: self._open_term_dlg(it)
+
+    def _on_cell_dbl(self, r: int, col: int):
+        if not (0 <= r < len(self._disp_rows)): return
+        rk, _, it, _, _, _, op = self._disp_rows[r]
+        if col in (0, 1) or rk != "op" or not isinstance(op, dict): return it.get("ua_fp") and self.app.emit("open_uasset_viewer", it["ua_fp"], os.path.basename(it["ua_fp"]))
+        if op.get("kind") == "scalar":
+            v, ok = QInputDialog.getText(self, f"微调数值 - {op.get('prop','')}", f"当前原版值: {op.get('cur_val','')}\n\n请输入新的目标修改值:", text=str(op.get("new_val", "")))
+            if ok and v.strip(): op["new_val"] = v.strip(); self._render_rows()
+        elif op.get("kind") == "term": self._open_term_dlg(it, op.get("new_fp") or op.get("target_fp") or "")
+
+    def _toggle_skip_sel(self):
+        rows = sorted({i.row() for i in self.tbl.selectionModel().selectedRows()}) if self.tbl.selectionModel() else []
+        for r in rows:
+            if 0 <= r < len(self._disp_rows):
+                rk, _, it, _, _, _, op = self._disp_rows[r]
+                if rk == "hdr": nv = not bool(it.get("_skipped")); it["_skipped"] = nv; it["checked"] = not nv; [o.__setitem__("_skipped", nv) for o in it["ops"]]
+                elif rk == "op" and isinstance(op, dict): op["_skipped"] = not bool(op.get("_skipped")); it["_skipped"] = all(o.get("_skipped") for o in it["ops"]); it["checked"] = not it["_skipped"]
+        if rows: self._render_rows(); self.emit_stats()
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Delete: self._toggle_skip_sel(); return True
+        return super().eventFilter(obj, ev)
+
+    def _on_ctx_menu(self, pos):
+        if not (0 <= (r := self.tbl.rowAt(pos.y())) < len(self._disp_rows)): return
+        rk, _, it, _, _, _, _ = self._disp_rows[r]; m = ThemedMenu(self)
+        a_ed = m.addAction("✏️ 编辑修改数值 / 词条") if rk == "op" else None
+        a_ov = m.addAction("📥 直接使用 02_MOD 原文件覆盖") if it.get("ua_fp") else None
+        a_sk = m.addAction("🔓 恢复处理（解锁） (Del)" if it.get("_skipped") else "⏭ 不做处理（锁定跳过） (Del)")
+        m.addSeparator(); a_v = m.addAction("🔍 用内置查看器打开"); a_t = m.addAction("📄 打开差异报告"); a_u = m.addAction("↩️ 撤回上次修改")
+        act = m.exec(self.tbl.viewport().mapToGlobal(pos))
+        if act == a_ed: self._on_cell_dbl(r, 2)
+        elif act == a_ov and os.path.isfile(to_win_long_path(mf := os.path.join(self.host.dirs["02_MOD解包"], it["ap"]))):
+            backup_asset_bundle(it["ua_fp"]); copy_asset_bundle(os.path.splitext(mf)[0], os.path.splitext(it["ua_fp"])[0], True); _UASSET_VAL_CACHE.pop(it["ua_fp"], None); it["status"] = "🟢 已用MOD覆盖"; self._render_rows()
+        elif act == a_sk: self._toggle_skip_sel()
+        elif act == a_v: self.app.emit("open_uasset_viewer", it["ua_fp"], os.path.basename(it["ua_fp"]))
+        elif act == a_t and os.path.isfile(to_win_long_path(it["txt_fp"])): os.startfile(clean_path(it["txt_fp"]))
+        elif act == a_u and undo_asset_one_step(it["ua_fp"]) > 0: self.host.refresh_assets(); self.app.emit("ws_files_changed")
+
+    def run_auto_chain(self):
+        self.lbl_stat.setText("⏳ 正在准备自动写入队列...")
+        if self._busy: return
+        jobs = [(it, [o for o in it["ops"] if o.get("checked", True)]) for it in self._items if it.get("checked")]
+        jobs = [(it, ops) for it, ops in jobs if ops]
+        if not jobs:
+            self.emit_stats()
+            msg_e = "⚠ 无修改报告"
+            self.btn_apply.flash_error(msg_e, 2200)
+            if hasattr(self.host, "btn_auto_patch"):
+                self.host.btn_auto_patch.flash_error(msg_e, 2200)
+            self.app.set_busy(False, msg_e)
+            QTimer.singleShot(2200, lambda: self.app.set_busy(False, ""))
+            self.app.beep("err")
+            return
+        self._busy = True; self.btn_apply.setEnabled(False)
+        self.app.emit("ap_state_changed", "busy", 0, len(jobs), 1)
+        uv, _, gui, diff, _, _ = self.host._detect_tools()
+        usm = clean_path(self.host.ent_usmap.text().strip()) if self.host.ent_usmap.text().strip() else ""
+        ctx = {
+            "ue_ver": uv, "usmap": usm, "gui_exe": gui, "diff_exe": diff,
+            "make_bak": bool(get_global_param(self.app, "默认生成快照", True)),
+            "allow_whole": bool(get_global_param(self.app, "允许整文件覆盖", False)),
+            "dual_json": bool(get_global_param(self.app, "启用双JSON移植", True)),
+            "lcs_align": bool(get_global_param(self.app, "算法_LCS对齐", True)),
+            "schema_merge": bool(get_global_param(self.app, "算法_结构体增量合并", True)),
+            "entropy_guard": bool(get_global_param(self.app, "算法_结构熵熔断保护", True)),
+            "cross_remap": bool(get_global_param(self.app, "算法_跨包克隆重映射", True)),
+            "dirs": self.host.dirs, "proj_name": self.host._active_proj(), "log_fn": self.host.push_log,
+            "resolve_asset_fn": lambda dk, ap: next((p for p in (os.path.join(self.host.dirs.get(dk, ""), ap), os.path.join(self.host.dirs.get(dk, ""), ap[4:] if ap.lower().startswith("fsd\\") else os.path.join("FSD", ap))) if p and os.path.isfile(to_win_long_path(p))), ""),
+        }
+        ctx.update({"ue_cli": uv, "usm_p": usm, "gui_exe": gui, "diff_exe": diff})
+        def _wk():
+          try:
+            from _自动写入引擎 import UAssetPatchEngine, process_file_group, verify_dependency_dag
+            by_file = {}
+            for it, ops in jobs: by_file.setdefault(it["ua_fp"], []).append((it, ops))
+            ok_g = skip_g = 0; eng = UAssetPatchEngine(self.host); hard_q = []
+            tier1 = [(u, g) for u, g in by_file.items() if not any(o.get("kind") in ("special", "kismet") or o.get("is_complex") for _, ops in g for o in ops)]
+            hard_q = [(u, g) for u, g in by_file.items() if (u, g) not in tier1]
+            tot_1 = max(1, len(tier1))
+            for idx_f, (ua_fp, grp) in enumerate(tier1, 1):
+                recs = [dict(it, ops=ops) for it, ops in grp]
+                st_c, o_n, s_n, f_n, lg = process_file_group(eng, ua_fp, recs, 1, ctx)
+                if lg: self.host.push_log("\n".join(lg) if isinstance(lg, (list, tuple)) else str(lg))
+                if st_c == "hard": hard_q.append((ua_fp, grp))
+                else:
+                    for (it, _), r_out in zip(grp, recs): it["status"] = r_out.get("status") or ("⚠ 部分生效" if o_n else "⚠ 未确认")
+                    ok_g += o_n; skip_g += (s_n + f_n)
+                self.app.ui_call(lambda a=idx_f, b=tot_1: (self.lbl_pb.setText("⚡ 极速扫荡:"), self.pb.setValue(v := int((a / b) * 100)), _apply_pb_theme(self.pb, self.app, v >= 100), self.app.emit("ap_state_changed", "busy", a, b, 1)))
+            if hard_q:
+                tot_2 = len(hard_q)
+                self.app.ui_call(lambda b=tot_2: (self.lbl_pb.setText("🎯 集中攻克:"), self.pb.setValue(0), _apply_pb_theme(self.pb, self.app, False), self.app.emit("ap_state_changed", "busy", 0, b, 2)))
+                for idx_h, (ua_fp, grp) in enumerate(hard_q, 1):
+                    recs = [dict(it, ops=ops) for it, ops in grp]
+                    _, o_n, s_n, f_n, lg = process_file_group(eng, ua_fp, recs, 2, ctx)
+                    if lg: self.host.push_log("\n".join(lg) if isinstance(lg, (list, tuple)) else str(lg))
+                    for (it, _), r_out in zip(grp, recs): it["status"] = r_out.get("status") or ("⚠ 部分生效" if o_n else "⚠ 未确认")
+                    ok_g += o_n; skip_g += (s_n + f_n)
+                    self.app.ui_call(lambda a=idx_h, b=tot_2: (self.pb.setValue(int((a / b) * 100)), self.app.emit("ap_state_changed", "busy", a, b, 2)))
+            if ok_g > 0 and bool(get_global_param(self.app, "算法_依赖图拓扑校验", True)):
+                miss_refs = verify_dependency_dag(list(by_file.keys()), self.host.dirs["03_打包工作区"], self.host.dirs["01_游戏原文件"], to_win_long_path)
+                if miss_refs: self.host.push_log(f"  ⚠ [依赖图DAG校验] 检测到 {len(miss_refs)} 个缺失外部引用: {', '.join(miss_refs[:4])}")
+            def _done():
+                if not getattr(self, "_alive", False): return
+                self._busy = False; self.btn_apply.setEnabled(True); self._render_rows()
+                self.host.refresh_assets(); self.app.emit("ws_files_changed")
+                self.app.emit("ap_state_changed", "done", ok_g, skip_g, 0)
+            self.app.ui_call(_done)
+          except Exception as _ex:
+            import traceback
+            self.host.push_log(f"❌ 自动写入异常: {_ex}\n{traceback.format_exc().splitlines()[-2]}")
+            def _fail_done():
+                if not getattr(self, "_alive", False): return
+                self._busy = False; self.btn_apply.setEnabled(True); self._render_rows()
+                self.app.emit("ap_state_changed", "done", 0, len(jobs), 0)
+                self.app.beep("err"); self.app.toast("❌ 自动写入异常，详情见运行日志", "err", 3000)
+            self.app.ui_call(_fail_done)
+        threading.Thread(target=_wk, daemon=True).start()
+
+class HomeTabUI(QWidget):
+    def __init__(self, app):
+        super().__init__()
+        self.app, self.ws_root = app, clean_path(WORKSPACE_DIR)
+        self.dirs = {n: get_global_param(app, f"文件夹{n}") for n, _ in WORK_DIRS}
+        self.cards, self.row_w, self.dir_ents, self.asset_map, self._fb_btns = {}, {}, {}, {}, []
+        self.busy, self._ws_io_lock, self._hover_link, self._locked_link = False, threading.Lock(), None, None
+        self._pulse_timer = QTimer(self, timerType=Qt.CoarseTimer); self._pulse_timer.timeout.connect(self._run_pulse)
+        self._dir_watcher = QFileSystemWatcher(self); self._fs_debounce = QTimer(self, timerType=Qt.CoarseTimer); self._fs_debounce.setSingleShot(True)
+        self._fs_debounce.timeout.connect(self._on_fs_changed); self._dir_watcher.directoryChanged.connect(lambda _: self._fs_debounce.start(300)); self._dir_watcher.fileChanged.connect(lambda _: self._fs_debounce.start(300))
+        self.dirs["01_旧版原文件"] = get_global_param(app, "文件夹01_旧版原文件")
+        self._ws_checked, self._ws_base_mt, self._ws_nobase, self._ws_dir_map, self._ws_logs = set(), {}, set(), {}, []
+        self._bus_handlers = []
+        self._init_default_schema(); self._ensure_cfg_proxies(); self._build_ui(); QTimer.singleShot(0, lambda: self._apply_scale_layout(getattr(app, "ui_scale", 100)))
+        def _bind_bus(ev, cb):
+            self._bus_handlers.append((ev, cb)); app.on(ev, cb)
+        _bind_bus("theme_changed", lambda _, sc: (self._sync_card_visuals(), self._apply_scale_layout(sc)))
+        _bind_bus("plugins_reloaded", lambda *_: (ap := getattr(self, "_embedded_ap", None) or self.app.shared.get("auto_patch_page")) and hasattr(ap, "emit_stats") and ap.emit_stats())
+        _bind_bus("ws_files_changed", lambda *_: (not self._is_any_work_busy()) and self.refresh())
+        _bind_bus("home_dirs_changed", lambda *_: self._sync_global_dirs())
+        _bind_bus("home_pak_name_changed", lambda v: (nv := str(v or "").strip() or str(get_global_param(self.app, "默认成品名", DEFAULT_PAK) or DEFAULT_PAK)) and hasattr(self, "ent_pak") and self.ent_pak.text() != nv and (self.ent_pak.blockSignals(True), self.ent_pak.setText(nv), self.ent_pak.blockSignals(False)))
+        _bind_bus("ue_ver_changed", lambda d: isinstance(d, dict) and ([getattr(self, attr).setCurrentText(str(d[k])) for k, attr in (("解包引擎", "cmb_uver"), ("打包引擎", "cmb_pver")) if k in d and hasattr(self, attr)], self._apply_scale_layout(getattr(self.app, "ui_scale", 100))))
+        _bind_bus("pack_mount_changed", lambda v: (nv := str(v or "").strip() or "../../../FSD/", setattr(self, "_mount_point", nv), set_global_param(self.app, "默认挂载路径", nv), hasattr(self, "cmb_mnt") and self.cmb_mnt.currentText() != nv and (self.cmb_mnt.blockSignals(True), self.cmb_mnt.setCurrentText(nv), self.cmb_mnt.blockSignals(False))))
+        self._boot_done = False
+
+    def _run_boot_init(self):
+        if getattr(self, "_boot_done", False): return
+        self._boot_done = True
+        def _bg():
+            for d in self.dirs.values(): os.makedirs(to_win_long_path(d), exist_ok=True)
+            self._load_ws_ledger()
+            with self._ws_io_lock: archived = self._archive_new_baks(self.dirs["03_打包工作区"])
+            self.app.ui_call(lambda: (self._sync_dir_watcher(), self.refresh(init=True), archived and self.app.emit("ws_files_changed")))
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._run_boot_init()
+        if getattr(self, "_rgb_timer", None) and not self._rgb_timer.isActive(): self._rgb_timer.start(max(25, int(getattr(self.app, "frame_interval", 25) or 25)))
+        if (self._locked_link or self._hover_link) and not self._pulse_timer.isActive(): self._pulse_timer.start(max(25, int(getattr(self.app, "frame_interval", 25) or 25)))
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if getattr(self, "_rgb_timer", None) and self._rgb_timer.isActive(): self._rgb_timer.stop()
+        if self._pulse_timer.isActive(): self._pulse_timer.stop()
+
+    def _ledger_path(self) -> str: return os.path.join(self.dirs["03_打包工作区"], "工作区状态记录.txt")
+    def _load_ws_ledger(self):
+        self._ws_checked, self._ws_base_mt, self._ws_nobase, self._ws_dir_map, self._ws_logs = set(), {}, set(), {}, []
+        lp = to_win_long_path(self._ledger_path())
+        if not os.path.isfile(lp): return
+        try:
+            txt = open(lp, "r", encoding="utf-8", errors="ignore").read()
+            if m_j := re.search(r"<!--\s*STATE_JSON:\s*(\{.*?\})\s*-->", txt, re.S):
+                d = json.loads(m_j.group(1))
+                self._ws_checked = {os.path.normcase(x) for x in d.get("checked", [])}
+                self._ws_base_mt = {os.path.normcase(k): int(v) for k, v in d.get("base_mt", {}).items()}
+                self._ws_nobase = {os.path.normcase(x) for x in d.get("nobase", [])}
+                self._ws_dir_map = {os.path.normcase(k): str(v) for k, v in d.get("dir_map", {}).items()}
+            if "## 操作时间轴记录" in txt:
+                self._ws_logs = [ln for ln in txt.split("## 操作时间轴记录", 1)[1].splitlines() if ln.strip().startswith("[")][-200:]
+        except Exception: pass
+
+    def _save_ws_ledger(self, log_entry: str = ""):
+        wk_d = self.dirs["03_打包工作区"]
+        if not os.path.isdir(to_win_long_path(wk_d)): return
+        if log_entry: self._ws_logs = (self._ws_logs + [f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {log_entry}"])[-200:]
+        meta = {"checked": sorted(self._ws_checked), "base_mt": self._ws_base_mt, "nobase": sorted(self._ws_nobase), "dir_map": self._ws_dir_map}
+        lines = ["# 03_打包工作区 状态与历史修改账本", f"更新时间: {time.strftime('%Y-%m-%d %H:%M:%S')}", "", "## 当前工作区文件状态快照"]
+        for r in range(self.tree_ws.rowCount()):
+            it0, it1, it2 = self.tree_ws.item(r, 0), self.tree_ws.item(r, 1), self.tree_ws.item(r, 2)
+            if it0 and it2:
+                rel_s = os.path.join(it1.text(), it0.text()) if (it1 and it1.text() != ".") else it0.text()
+                baks = len(self._list_bak_versions(self.asset_map.get(r, ("", "", ""))[0]))
+                lines.append(f"  • [{it2.text()}] {rel_s}" + (f"  (历史快照: {baks} 步)" if baks else ""))
+        lines.extend(["", "## 操作时间轴记录", *(self._ws_logs or ["  (暂无记录)"]), "", f"<!-- STATE_JSON: {json.dumps(meta, ensure_ascii=False)} -->"])
+        payload_s, lp = "\n".join(lines) + "\n", to_win_long_path(self._ledger_path())
+        def _bg_write_lg():
+            try: open(lp + ".tmp", "w", encoding="utf-8").write(payload_s); os.replace(lp + ".tmp", lp)
+            except Exception: pass
+        threading.Thread(target=_bg_write_lg, daemon=True).start()
+
+    def _archive_new_baks(self, folder: str) -> int:
+        recs = archive_new_baks(folder)
+        for bn0, ver in recs: self._save_ws_ledger(f"归档历史快照: {bn0} ➔ .bak{ver}")
+        return len(recs)
+
+    def push_log(self, line: str, clear: bool = False):
+        def _do():
+            if clear: self.txt_log.clear()
+            self.txt_log.appendPlainText(line); self.txt_log.verticalScrollBar().setValue(self.txt_log.verticalScrollBar().maximum())
+        self.app.ui_call(_do)
+
+    def _set_pb_smooth(self, pct: float, immediate: bool = False, on_reached=None):
+        tgt = max(0.0, min(100.0, float(pct))); self._pb_tgt = tgt; self._pb_on_reached = on_reached
+        if immediate or tgt <= 0.0 or abs(tgt - self._pb_cur) < 0.8:
+            self._pb_timer.stop(); self._pb_cur = tgt; self.pb.setValue(round(tgt)); _apply_pb_theme(self.pb, self.app, round(tgt) >= 100)
+            if callable(cb := getattr(self, "_pb_on_reached", None)): self._pb_on_reached = None; cb()
+        elif not self._pb_timer.isActive(): self._pb_timer.start(max(16, int(getattr(self.app, "frame_interval", 25) or 25)))
+
+    def _mk_fb_btn(self, text: str, fb_text: str) -> FeedbackButton:
+        b = FeedbackButton(text, fb_text); b.sync_w(); self._fb_btns.append(b); return b
+
+    def _arm_confirm(self, key: str, btn, warn_txt: str, reset_txt: str, on_reset=None, ms: int = 2500) -> bool:
+        return arm_confirm(self, btn, key, warn_txt, reset_txt, on_reset=on_reset, ms=ms, app=self.app)
+
+    def _ensure_diff_tab(self):
+        if self._p_diff_tab.layout() is not None: return getattr(self, "_embedded_ap", None)
+        self._diff_built = True
+        ap_w = DiffAutoWritePanel(self.app, self)
+        self.app.shared["auto_patch_page"] = ap_w
+        self._embedded_ap = ap_w
+        lay = QVBoxLayout(self._p_diff_tab); lay.setContentsMargins(0, 0, 0, 0); lay.addWidget(ap_w); ap_w.show()
+        ap_w.scan_reports(True)
+        return ap_w
+
+    def _build_ui(self):
+        root = QVBoxLayout(self); root.setContentsMargins(6, 6, 6, 6)
+        sub_nb = QTabWidget(); sub_nb.setDocumentMode(True); root.addWidget(sub_nb, 1)
+        p_over, self._p_diff_tab, self._p_cfg = QWidget(), QWidget(), QWidget()
+        self._diff_built = self._cfg_built = False; self._sub_nb = sub_nb
+        sub_nb.addTab(p_over, "  工作流总览  "); sub_nb.addTab(self._p_diff_tab, "  差异自动写入  "); sub_nb.addTab(self._p_cfg, "  工作区配置  ")
+        def _on_sub_tab(idx):
+            if idx == 1:
+                self._ensure_diff_tab()
+            elif idx == 2 and not self._cfg_built:
+                self._cfg_built = True; self._build_cfg_tab(self._p_cfg)
+                self._apply_scale_layout(getattr(self.app, "ui_scale", 100))
+                self.refresh()
+        sub_nb.currentChanged.connect(_on_sub_tab)
+        lay_o = QVBoxLayout(p_over); lay_o.setContentsMargins(8, 8, 8, 6); lay_o.setSpacing(8)
+        f_hero = QHBoxLayout()
+        self.lbl_hero_ver = QLabel(""); self.lbl_hero_ver.setObjectName("SubText")
+        f_hero.addWidget(self.lbl_hero_ver); f_hero.addStretch(1)
+        self.b_ref = SpinRefreshButton("刷新"); self.b_ref.clicked.connect(lambda: self.refresh(manual=True))
+        self.b_clr = FeedbackButton("🧹 清空工作区", "✅ 已完成", confirm_text="⚠ 再次点击清空", on_confirm=self._do_clean_ws)
+        def _lock_clr_w(b=self.b_clr, r_b=self.b_ref):
+            sc = _ui_ratio(); h_t = round(32 * sc)
+            b.setFixedSize(round(142 * sc), h_t)
+            r_b.setFixedSize(round(88 * sc), h_t)
+        self.b_clr.sync_w = _lock_clr_w; _lock_clr_w()
+        f_hero.addWidget(self.b_ref); f_hero.addWidget(self.b_clr); lay_o.addLayout(f_hero)
+        f_cards = QHBoxLayout(); f_cards.setSpacing(8)
+        for name, _ in WORK_DIRS:
+            card = DirOverviewCard(name, self.dirs[name])
+            card.files_dropped.connect(self.on_drop_card); card.drag_left.connect(self._sync_card_visuals)
+            self.cards[name] = card; f_cards.addWidget(card, 1)
+            if name == "01_游戏原文件":
+                c_mod = DirOverviewCard("01_旧版原文件", self.dirs["01_旧版原文件"])
+                c_mod.files_dropped.connect(self.on_drop_card); c_mod.drag_left.connect(self._sync_card_visuals)
+                self.cards["01_旧版原文件"] = c_mod; f_cards.addWidget(c_mod, 1)
+        lay_o.addLayout(f_cards)
+        if c_m := self.cards.get("01_旧版原文件"): c_m.setVisible(bool(self._init_cfg.get("增强对比", False)))
+        f_wk = QHBoxLayout(); f_wk.setSpacing(10); self.f_lf = QWidget(); self.f_lf.setFixedWidth(308)
+        lay_lf = QVBoxLayout(self.f_lf); lay_lf.setContentsMargins(0, 0, 0, 0); lay_lf.setSpacing(6); pal0 = self._get_step_pal()
+        f_b1 = QHBoxLayout(); f_b1.setSpacing(6); f_b1.setContentsMargins(0, 0, 0, 0)
+        self.btn1 = StyledActionBtn("📥 MOD解包：拖入 Mod (.pak)", pal0["step1"], sub="或点击选择 · 自动还原挂载路径", height=96, dashed=True, accept_drop=True)
+        self.btn1.hovered.connect(lambda h: self._set_hover_link("step1" if h else None))
+        self.btn1.paths_dropped.connect(self.on_unpack); self.btn1.clicked.connect(self._choose_pak)
+        self.btn1_mod = StyledActionBtn("📥 1解包旧版原文件", pal0["step1_warn"], sub="拖入或点击 (.pak)", height=96, dashed=True, accept_drop=True)
+        self.btn1_mod.hovered.connect(lambda h: self._set_hover_link("step1_mod" if h else None))
+        self.btn1_mod.paths_dropped.connect(lambda ps: self.on_unpack(ps, "01_旧版原文件"))
+        self.btn1_mod.clicked.connect(lambda: self._choose_pak("01_旧版原文件"))
+        self.btn1_mod.setVisible(False)
+        f_b1.addWidget(self.btn1, 1); f_b1.addWidget(self.btn1_mod, 1); lay_lf.addLayout(f_b1)
+        r_lg = QHBoxLayout(); self.lbl_lg = QLabel("📋 实时处理明细:"); self.lbl_lg.setStyleSheet("font-weight: bold;")
+        self.chk_to_src = ThemedCheckBox("MOD解包到01_游戏原文件", self.app); self.chk_to_src.toggled.connect(lambda _: self._sync_card_visuals())
+        r_lg.addWidget(self.lbl_lg); r_lg.addStretch(1); r_lg.addWidget(self.chk_to_src); lay_lf.addLayout(r_lg)
+        self.pb = QProgressBar(); self.pb.setRange(0, 100); self.pb.setValue(0); self.pb.setTextVisible(True); self.pb.setFormat("%p%"); _apply_pb_theme(self.pb, self.app, False); lay_lf.addWidget(self.pb)
+        self._pb_cur, self._pb_tgt = 0.0, 0.0; self._pb_timer = QTimer(self, timerType=Qt.CoarseTimer); self._pb_timer.timeout.connect(self._tick_pb_smooth)
+        self.txt_log = QPlainTextEdit(); self.txt_log.setReadOnly(True); self.txt_log.setLineWrapMode(QPlainTextEdit.WidgetWidth); self.txt_log.setMaximumBlockCount(500); lay_lf.addWidget(self.txt_log, 1); f_wk.addWidget(self.f_lf)
+        lay_rt = QVBoxLayout(); lay_rt.setContentsMargins(0, 0, 0, 0); lay_rt.setSpacing(8); r_bt1 = QHBoxLayout(); r_bt1.setSpacing(8)
+        self.btn2 = StyledActionBtn("🔍 校对文件", pal0["step2"], height=36); self.btn2.hovered.connect(lambda h: self._set_hover_link("step2" if h else None)); self.btn2.clicked.connect(self.on_verify)
+        self.btn3 = StyledActionBtn("⚖ 文件差异对比", pal0["step3"], height=36); self.btn3.hovered.connect(lambda h: self._set_hover_link("step3" if h else None)); self.btn3.clicked.connect(self.on_diff)
+        r_bt1.addWidget(self.btn2, 1); r_bt1.addWidget(self.btn3, 1); lay_rt.addLayout(r_bt1)
+        f_lst_hd = QHBoxLayout(); self.lbl_lst = QLabel("📦 03_打包工作区"); self.lbl_lst.setStyleSheet("font-weight: bold;")
+        f_lst_hd.addWidget(self.lbl_lst); f_lst_hd.setSpacing(6); f_lst_hd.addStretch(1)
+        self._link_btn_box = QHBoxLayout(); self._link_btn_box.setSpacing(6); self._link_btn_box.setContentsMargins(0, 0, 0, 0); f_lst_hd.addLayout(self._link_btn_box)
+        self.btn_auto_patch = StyledActionBtn("⚡ 自动写入", pal0["step4"], height=28); self.btn_auto_patch._warn_theme = pal0["step4_warn"]; self._ap_has_cplx = False
+        def _sync_ap_w(b=self.btn_auto_patch):
+            sc = getattr(b, "_scale", 0) or _ui_ratio()
+            f = QFont(self.font()); f.setBold(True); f.setPointSizeF(max(8.0, 9.5 * sc)); b.setFont(f)
+            fm = QFontMetrics(f)
+            w_need = max(fm.horizontalAdvance(t) for t in (b._title, "⚡ 自动写入 (99)", "⚠ 自动写入 (含复杂)", "⏳ 写入 99/99", "⚠ 无修改报告")) + round(36 * sc)
+            h_need = max(round(28 * sc), round(fm.height() * 1.95))
+            b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); b.setFixedSize(w_need, h_need)
+        self.btn_auto_patch.sync_w = _sync_ap_w
+        def _on_click_ap():
+            if self.busy: return
+            if _fast_count_files(self.dirs["04_文件差异对比"]) <= 0:
+                return self.btn_auto_patch.flash_error("⚠ 无修改报告", 2200)
+            ap = self._ensure_diff_tab() or self.app.shared.get("auto_patch_page")
+            if ap and hasattr(ap, "run_auto_chain"):
+                self.push_log("⚡ 触发差异自动写入...")
+                if not ap._items:
+                    ap.scan_reports(True)
+                    QTimer.singleShot(260, ap.run_auto_chain)
+                else:
+                    ap.run_auto_chain()
+        self.btn_auto_patch.clicked.connect(_on_click_ap)
+        self._link_btn_box.addWidget(self.btn_auto_patch); b_ed = self._mk_fb_btn("编辑文件", "✅ 已打开")
+        b_ed.clicked.connect(lambda: self._selected_ws_rows() and (self.open_selected_asset(0), b_ed.flash())); f_lst_hd.addWidget(b_ed)
+        self.btn_rst = self._mk_fb_btn("🔄 还原原版", "✅ 已还原"); self.btn_rst.clicked.connect(lambda: self.restore_selected_asset(from_btn=True)); f_lst_hd.addWidget(self.btn_rst)
+        b_df = self._mk_fb_btn("打开报告", "✅ 已打开"); b_df.clicked.connect(lambda: self.open_selected_diff() and b_df.flash()); f_lst_hd.addWidget(b_df); lay_rt.addLayout(f_lst_hd)
+        self.tree_ws = ThemedTableWidget(["文件名", "所在相对目录", "差异状态", "方向"], app=self.app, row_height=32)
+        self.tree_ws.horizontalHeaderItem(2).setToolTip("双击同步打开差异文档"); self.tree_ws.horizontalHeaderItem(3).setToolTip("对比方向")
+        self.tree_ws.set_col_schema(["fit_once", "stretch", "fit_once|lock", "fit_once|lock"])
+        self.tree_ws.set_col_texts_provider(lambda c: [re.sub(r"\.uasset$", "", r[4], flags=re.I) if c == 0 else (r[6] if c == 2 else (r[7] if c == 3 else "")) for r in getattr(self, "_ws_disp_rows", [])])
+        self.tree_ws.setSelectionBehavior(QAbstractItemView.SelectRows); self.tree_ws.setEditTriggers(QAbstractItemView.NoEditTriggers); self.tree_ws.setAcceptDrops(True)
+        self.tree_ws.setContextMenuPolicy(Qt.CustomContextMenu); self.tree_ws.customContextMenuRequested.connect(self._on_ws_context_menu)
+        self.tree_ws.cellDoubleClicked.connect(lambda r, col: self._on_ws_cell_dbl(r, col)); self.tree_ws.itemSelectionChanged.connect(lambda: (len(rows := self._selected_ws_rows()) == 1) and prefetch_uasset_async(self.app, self.asset_map[rows[0]][0], self.cmb_pver.currentText())); self.tree_ws.installEventFilter(self); self.tree_ws.viewport().installEventFilter(self); lay_rt.addWidget(self.tree_ws, 1)
+        f_pk_nm = QHBoxLayout(); lbl_pk = QLabel("成品命名:"); lbl_pk.setStyleSheet("font-weight: bold;")
+        _def_v = str(self._init_cfg.get("默认成品名", "") or "").strip() or DEFAULT_PAK; _raw_tmp = str(self._init_cfg.get("临时成品名", "") or "").strip()
+        self.ent_pak = QLineEdit(_raw_tmp or _def_v); self.ent_pak.textChanged.connect(lambda v: (set_global_param(self.app, "临时成品名", v.strip()), self.app.emit("home_pak_name_changed", v.strip())))
+        b_def = self._mk_fb_btn("🔄 默认名", "✅ 已恢复"); b_def.clicked.connect(lambda: (self.ent_pak.blockSignals(True), self.ent_pak.setText(dv := (str(get_global_param(self.app, "默认成品名", "") or "").strip() or DEFAULT_PAK)), self.ent_pak.blockSignals(False), set_global_param(self.app, "临时成品名", ""), self.app.emit("home_pak_name_changed", dv), b_def.flash()))
+        f_pk_nm.addWidget(lbl_pk); f_pk_nm.addWidget(self.ent_pak, 1); f_pk_nm.addWidget(b_def); lay_rt.addLayout(f_pk_nm)
+        self.btn4 = StyledActionBtn("🚀 4. 打包 Pak (03 ➔ 05)", pal0["step4"], height=40); self.btn4.hovered.connect(lambda h: self._set_hover_link("step4" if h else None)); self.btn4.clicked.connect(self.on_pack); lay_rt.addWidget(self.btn4); f_wk.addLayout(lay_rt, 1)
+        def _on_ap_state(st, a=0, b=0, c=0):
+            if not hasattr(self, "btn_auto_patch"): return
+            pal_cur = self._get_step_pal(); self.btn_auto_patch._warn_theme = pal_cur["step4_warn"]
+            if st == "busy":
+                self.btn_auto_patch.setEnabled(False); self.btn_auto_patch._title = f"⏳ 写入 {a}/{b}" if b else "⏳ 写入中..."; self.btn_auto_patch._apply_style()
+                stg_h = c if c in (1, 2) else 1
+                self.lbl_lg.setText("🎯 集中攻克:" if stg_h == 2 else "⚡ 极速扫荡:")
+                self._set_pb_smooth((a / b) * 100.0 if b > 0 else 0, a == 0)
+                if a == 0 and stg_h == 1: self._locked_link = "step2"; self._set_hover_link("step2")
+            elif st == "done":
+                self.lbl_lg.setText("📋 实时处理明细:")
+                def _unlock_ap():
+                    self._locked_link = None; self._set_hover_link(None)
+                    self.btn_auto_patch.setEnabled(True)
+                    if a: self.btn_auto_patch.flash_success(f"✅ 已写入 {a}", 2000)
+                    else: self.btn_auto_patch.flash_error(f"⚠ 已跳过 {b}", 2000)
+                    QTimer.singleShot(2050, lambda: (ap := getattr(self, "_embedded_ap", None) or self.app.shared.get("auto_patch_page")) and hasattr(ap, "emit_stats") and ap.emit_stats())
+                self._set_pb_smooth(100 if a > 0 else 0, a <= 0, on_reached=lambda: QTimer.singleShot(60, _unlock_ap))
+            else:
+                self.btn_auto_patch.setEnabled(True); self._ap_has_cplx = (c > 0)
+                t_a = f"⚠ 自动写入 ({a})" if (c > 0 and a > 0) else (f"⚠ 自动写入 (含复杂)" if c > 0 else (f"⚡ 自动写入 ({a})" if a > 0 else "⚡ 自动写入"))
+                self.btn_auto_patch._orig_title = t_a
+                if not getattr(self.btn_auto_patch, "_fb_timer", None).isActive():
+                    self.btn_auto_patch._title = t_a
+                    self.btn_auto_patch.set_theme(pal_cur["step4_warn"] if self._ap_has_cplx else pal_cur["step4"])
+            self.btn_auto_patch.sync_w()
+        self._bus_handlers.append(("ap_state_changed", _on_ap_state)); self.app.on("ap_state_changed", _on_ap_state); QTimer.singleShot(120, lambda: (ap := getattr(self, "_embedded_ap", None) or self.app.shared.get("auto_patch_page")) and hasattr(ap, "emit_stats") and ap.emit_stats())
+        lay_o.addLayout(f_wk, 1); self.btn_auto_patch.sync_w(); self.btn_auto_patch.setVisible(True)
+        self.step_btns = [self.btn1, self.btn1_mod, self.btn2, self.btn3, self.btn4, self.btn_auto_patch]
+        for b in self.step_btns: b.state_changed.connect(self._on_btn_state_changed)
+        for _ab in (self.btn4, self.btn_rst, self.b_clr): _ab.installEventFilter(self)
+
+    def _ensure_cfg_proxies(self):
+        class _P:
+            def __init__(self, g): self._g = g
+            def currentText(self): return str(self._g() or "")
+            def text(self): return str(self._g() or "")
+            def isChecked(self): return bool(self._g())
+            def setText(self, _): pass
+            def setCurrentText(self, _): pass
+            def sync_scale(self): pass
+            def __getattr__(self, _): return lambda *a, **kw: None
+        self.cmb_uver = _P(lambda: get_global_param(self.app, "解包引擎", "UE 4.27 (V11)"))
+        self.cmb_pver = _P(lambda: get_global_param(self.app, "打包引擎", "UE 4.27 (V11)"))
+        self.sw_fast_idx = _P(lambda: get_global_param(self.app, "原文件快速索引", True))
+        self.ent_usmap = _P(lambda: get_global_param(self.app, "全局符号字典", ""))
+
+    def _build_cfg_tab(self, p_cfg: QWidget):
+        if not getattr(self, '_init_cfg', None): self._init_default_schema()
+        r = _ui_ratio()
+        outer = QVBoxLayout(p_cfg); outer.setContentsMargins(0, 0, 0, 0)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setFrameShape(sc.Shape.NoFrame)
+        sc.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        inner = QWidget(); sc.setWidget(inner); outer.addWidget(sc)
+        root_l = QVBoxLayout(inner); root_l.setContentsMargins(round(14 * r), round(12 * r), round(14 * r), round(14 * r)); root_l.setSpacing(round(12 * r))
+
+        def _mk_card(title: str):
+            f = QFrame(); f.setObjectName("Card")
+            cl = QVBoxLayout(f); cl.setContentsMargins(round(16 * r), round(14 * r), round(16 * r), round(14 * r)); cl.setSpacing(round(10 * r))
+            lh = QLabel(title); lh.setStyleSheet("font-weight: bold;"); cl.addWidget(lh)
+            root_l.addWidget(f); return cl
+
+        lay = _mk_card("⚙ 引擎版本与全局挂载设置")
+        r_ver = QHBoxLayout(); r_ver.setSpacing(round(10 * r))
+        for txt, key, attr in [("MOD解包版本:", "解包引擎", "cmb_uver"), ("打包版本:", "打包引擎", "cmb_pver")]:
+            lb = QLabel(txt); lb.setStyleSheet("font-weight: bold;"); cmb = QComboBox(); cmb.addItems(PAK_VERS); cmb.setMinimumWidth(round(170 * r))
+            v = str(self._init_cfg.get(key, "")).strip()
+            if matched := next((pv for pv in PAK_VERS if pv.lower() == v.lower() or (v and v in pv)), ""): cmb.setCurrentText(matched)
+            cmb.currentTextChanged.connect(lambda val, k=key: (set_global_param(self.app, k, val), self.app.emit("ue_ver_changed", {k: val})))
+            setattr(self, attr, cmb); r_ver.addWidget(lb); r_ver.addWidget(cmb)
+        r_ver.addStretch(1); lay.addLayout(r_ver)
+        r_ver2 = QHBoxLayout(); r_ver2.setSpacing(round(10 * r))
+        lb_mnt = QLabel("全局挂载结构:"); lb_mnt.setStyleSheet("font-weight: bold;")
+        self.cmb_mnt = QComboBox(); self.cmb_mnt.setEditable(True); self.cmb_mnt.setMinimumWidth(round(145 * r))
+        _mnt_presets = ["../../../FSD/", "../../../", "../../", "../../../Game/", "../../../Engine/"]
+        _cur_m = str(self._mount_point or "../../../FSD/").strip() or "../../../FSD/"
+        self.cmb_mnt.addItems(_mnt_presets if _cur_m in _mnt_presets else [_cur_m] + _mnt_presets)
+        self.cmb_mnt.setCurrentText(_cur_m); self.cmb_mnt.lineEdit().setPlaceholderText("默认 ../../../FSD/")
+        def _apply_home_mnt(raw_v: str = None, reset: bool = False):
+            v = "../../../FSD/" if reset else ((raw_v if raw_v is not None else self.cmb_mnt.currentText()).strip() or "../../../FSD/")
+            self._mount_point = v
+            if self.cmb_mnt.currentText() != v: self.cmb_mnt.blockSignals(True); self.cmb_mnt.setCurrentText(v); self.cmb_mnt.blockSignals(False)
+            set_global_param(self.app, "默认挂载路径", v); self.app.emit("home_dirs_changed")
+        def _probe_home_mnt():
+            pk, _ = QFileDialog.getOpenFileName(self, "选择 .pak 探测挂载点", self.ws_root, "Pak 文件 (*.pak)")
+            if not pk: return
+            try:
+                lp = to_win_long_path(pk)
+                with open(lp, "rb") as f:
+                    f.seek(max(0, os.path.getsize(lp) - 524288))
+                    m_p = re.search(r"((?:\.\./)+[A-Za-z0-9_.\-/]*)", f.read().decode("latin1", errors="ignore"))
+                if m_p:
+                    mnt_f = (m_p.group(1).replace("\\", "/").rstrip("/") + "/")
+                    _apply_home_mnt(mnt_f); self.app.beep("ok"); return
+            except Exception: pass
+            self.app.beep("warn")
+        self.cmb_mnt.currentTextChanged.connect(lambda v: _apply_home_mnt(v))
+        self.cmb_mnt.lineEdit().editingFinished.connect(lambda: _apply_home_mnt())
+        b_mnt_prb = self._mk_fb_btn("探测", "✅ 已探测"); b_mnt_prb.clicked.connect(lambda: (_probe_home_mnt(), b_mnt_prb.flash()))
+        b_mnt_def = self._mk_fb_btn("默认", "✅ 已恢复"); b_mnt_def.clicked.connect(lambda: (_apply_home_mnt(reset=True), b_mnt_def.flash()))
+        r_ver2.addWidget(lb_mnt); r_ver2.addWidget(self.cmb_mnt, 1); r_ver2.addWidget(b_mnt_prb); r_ver2.addWidget(b_mnt_def)
+        lay.addLayout(r_ver2)
+
+        lay2 = _mk_card("⚙ 校对与差异对比规则")
+        r_sw1 = QHBoxLayout(); r_sw1.setSpacing(round(12 * r))
+        self.sw_miss_old = ToggleSwitch(""); self.sw_miss_old.set_silent(bool(get_global_param(self.app, "未匹配旧资产处理", True))); lock_no_squeeze(self.sw_miss_old)
+        self.sw_miss_old.toggled.connect(lambda v: set_global_param(self.app, "未匹配旧资产处理", bool(v)))
+        lb_m_old = QLabel("未匹配旧资产处理 (校对时检测原文件中不存在的旧MOD资产并询问是否复制):")
+        lb_m_old.setStyleSheet("font-weight: bold;")
+        r_sw1.addWidget(lb_m_old); r_sw1.addWidget(self.sw_miss_old); r_sw1.addStretch(1); lay2.addLayout(r_sw1)
+
+        r_sw2 = QHBoxLayout(); r_sw2.setSpacing(round(12 * r)); r_sw2.setContentsMargins(0, round(2 * r), 0, round(2 * r))
+        self.sw_enh_diff = ToggleSwitch(""); self.sw_enh_diff.set_silent(bool(get_global_param(self.app, "增强对比", False))); lock_no_squeeze(self.sw_enh_diff)
+        lb_enh = QLabel("增强对比 (深度解析结构体/数组与DataTable差异并补全报告):"); lb_enh.setStyleSheet("font-weight: bold;")
+        self.lbl_enh_tip = QLabel("需准备旧版文件解包到对应位置"); self.lbl_enh_tip.setStyleSheet("color: #EF4444; font-weight: bold;")
+        r_sw2.addWidget(lb_enh); r_sw2.addWidget(self.sw_enh_diff); r_sw2.addWidget(self.lbl_enh_tip); r_sw2.addStretch(1); lay2.addLayout(r_sw2)
+
+        self.row_old_src_w = QWidget(); self.row_old_src_w.setAttribute(Qt.WA_NoSystemBackground, True)
+        r_old_s = QHBoxLayout(self.row_old_src_w); r_old_s.setContentsMargins(0, 0, 0, 0); r_old_s.setSpacing(round(8 * r))
+        lb_os = QLabel("01_旧版原文件:"); lb_os.setMinimumWidth(round(112 * r)); lb_os.setStyleSheet("font-weight: bold;")
+        self.ed_old_src = DropLineEdit(dirs_only=True); self.ed_old_src.setText(self.dirs.get("01_旧版原文件", ""))
+        self.ed_old_src.editingFinished.connect(lambda: (self.dirs.__setitem__("01_旧版原文件", clean_path(self.ed_old_src.text())), set_global_param(self.app, "文件夹01_旧版原文件", self.dirs["01_旧版原文件"], "home_dirs_changed")))
+        self.ed_old_src.paths_dropped.connect(lambda ps: ps and (self.ed_old_src.setText(clean_path(ps[0])), self.ed_old_src.editingFinished.emit()))
+        b_os_sel = self._mk_fb_btn("📁 选择", "✅ 已切换"); b_os_sel.clicked.connect(lambda: (d := QFileDialog.getExistingDirectory(self, "选择 01_旧版原文件 目录", clean_path(self.ed_old_src.text()))) and (self.ed_old_src.setText(clean_path(d)), self.ed_old_src.editingFinished.emit(), b_os_sel.flash()))
+        b_os_op = self._mk_fb_btn("📂 打开", "📂 已打开"); b_os_op.clicked.connect(lambda: os.path.isdir(to_win_long_path(p := clean_path(self.ed_old_src.text()))) and (os.startfile(p), b_os_op.flash()))
+        for _ab in (b_mnt_prb, b_mnt_def, b_os_sel, b_os_op): _ab.setFixedWidth(round(98 * r))
+        for w in (lb_os, self.ed_old_src, b_os_sel, b_os_op): r_old_s.addWidget(w, 1 if w is self.ed_old_src else 0)
+        lay2.addWidget(self.row_old_src_w); self.row_old_src_w.setVisible(self.sw_enh_diff.isChecked())
+        def _on_enh_toggled(v: bool):
+            b_v = bool(v)
+            set_global_param(self.app, "增强对比", b_v)
+            if b_v: os.makedirs(to_win_long_path(self.dirs["01_旧版原文件"]), exist_ok=True)
+            def _after_anim():
+                if not getattr(self, "row_old_src_w", None): return
+                self.row_old_src_w.setVisible(b_v)
+                lay2.activate(); inner.adjustSize()
+                self._sync_split_01_cards(b_v); self.app.emit("home_dirs_changed"); self.refresh()
+            QTimer.singleShot(220, _after_anim)
+        self.sw_enh_diff.toggled.connect(_on_enh_toggled)
+
+        lay3 = _mk_card("⚡ 自动写入算法与安全保护规则")
+        tp_c = _get_host_palette(self)
+        err_c = ((tp_c.get("step4_warn") or {}).get("bg") or (tp_c.get("zone_warn") or {}).get("sub") or "#EF4444")
+        self._ap_algo_chks = []
+        cb_exp = ThemedCheckBox("加载差异报告时默认展开所有资产树层级", self.app)
+        cb_exp.setChecked(bool(get_global_param(self.app, "默认展开树层级", False)))
+        cb_exp.toggled.connect(lambda v: set_global_param(self.app, "默认展开树层级", bool(v))); lock_no_squeeze(cb_exp)
+        self._ap_algo_chks.append(cb_exp); lay3.addWidget(cb_exp)
+        algo_groups = [
+            ("🛡️ 基础安全与保护规则", [
+                ("本地化文本键与占位符保护（跳过 SCC1 等硬编码覆盖官方多语言哈希键）", "算法_本地化文本保护", True, False),
+                ("高危元数据与双基准高危字节码保护（跳过 SaveGameID 及无旧版时的危险字节码）", "算法_高危元数据保护", True, False),
+            ]),
+            ("⚡ 第一类：常规可序列化资产算法（对应第一段 · 极速扫荡）", [
+                ("启用双 JSON 精确节点对齐（材质参数 / 词条数组 / 本地化文本）", "启用双JSON移植", True, False),
+                ("LCS 最长公共子序列与编辑距离模糊匹配（防数组下标漂移、挽救官方微调改名）", "算法_LCS对齐", True, False),
+                ("结构体 Schema 按字段增量合并（保留官方新版新增子字段，防整块覆盖丢失）", "算法_结构体增量合并", True, False),
+                ("结构熵与异常破坏熔断保护（拦截反编译残缺导致的数组塌缩或全空覆盖）", "算法_结构熵熔断保护", True, False),
+                ("跨资产依赖图(DAG)引用完整性校验（写入后自动检出缺失关联资产）", "算法_依赖图拓扑校验", True, False),
+            ]),
+            ("🎯 第二类：复杂跨包克隆与二进制策略（对应第二段 · 集中攻克）", [
+                ("跨包子对象深度克隆与拓扑重映射（支持新增词条数组项、蓝图函数字节码移植）", "算法_跨包克隆重映射", True, True),
+                ("允许自动整套覆盖纯二进制资产（贴图/网格/音频/特效 · 需同引擎大版本）", "允许整文件覆盖", False, True),
+            ]),
+        ]
+        for g_title, g_items in algo_groups:
+            lb_g = QLabel(g_title); lb_g.setStyleSheet("font-weight: bold; margin-top: 6px;"); lay3.addWidget(lb_g)
+            for lbl_s, cfg_k, def_v, is_exp in g_items:
+                row_a = QHBoxLayout(); row_a.setSpacing(round(6 * r))
+                cb_a = ThemedCheckBox(lbl_s, self.app); cb_a.setChecked(bool(get_global_param(self.app, cfg_k, def_v)))
+                cb_a.toggled.connect(lambda v, k=cfg_k: set_global_param(self.app, k, bool(v))); lock_no_squeeze(cb_a)
+                self._ap_algo_chks.append(cb_a); row_a.addWidget(cb_a)
+                if is_exp:
+                    lb_exp = QLabel("（实验）"); lb_exp.setStyleSheet(f"color: {err_c}; font-weight: bold;"); lock_no_squeeze(lb_exp); row_a.addWidget(lb_exp)
+                row_a.addStretch(1); lay3.addLayout(row_a)
+        lb_cat = QLabel("🛡️ 自动处理保护（勾选即跳过该类，取消勾选则放行自动写入）")
+        lb_cat.setStyleSheet("font-weight: bold; margin-top: 6px;"); lay3.addWidget(lb_cat)
+        for pk_k, pk_lbl in [
+            ("保护类别_蓝图字节码", "跳过蓝图函数与字节码 (KismetBytecode · 逻辑指令流)"),
+            ("保护类别_嵌套子组件", "跳过嵌套结构体与子组件数组 (Struct / SubObj · 特效组件克隆)"),
+            ("保护类别_本地化文本", "跳过本地化多语言文本 (FText · 名称/描述哈希文本)"),
+            ("保护类别_曲线数据表", "跳过曲线与数据表行增删 (Curve / DataTable · 动态条目增删)"),
+            ("保护类别_材质参数", "跳过材质实例与着色器参数 (MaterialInstance · 皮肤/材质参数)"),
+            ("保护类别_二进制资产", "跳过纯二进制媒体资产 (Bulk / Cooked Raw · 贴图/网格/音频)"),
+        ]:
+            cb_c = ThemedCheckBox(pk_lbl, self.app); cb_c.setChecked(bool(get_global_param(self.app, pk_k, True)))
+            cb_c.toggled.connect(lambda v, k=pk_k: (set_global_param(self.app, k, bool(v)), (ap := getattr(self, "_embedded_ap", None)) and ap.scan_reports(True)))
+            lock_no_squeeze(cb_c); self._ap_algo_chks.append(cb_c); lay3.addWidget(cb_c)
+
+        root_l.addStretch(1)
+
+    def _choose_pak(self, target_dir: str = ""):
+        if self.busy or getattr(self, "_picking_pak", False) or time.perf_counter() < getattr(self, "_pick_block_until", 0.0): return
+        self._picking_pak = True
+        try:
+            flt = "UE5 IoStore / Pak (*.pak *.utoc);;所有文件 (*.*)" if ("Retoc" in self.cmb_uver.currentText()) else "Pak 文件 (*.pak)"
+            ps, _ = QFileDialog.getOpenFileNames(self, "选择资产包（支持按 Ctrl/Shift 多选）", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "工作区"), flt)
+            if ps: self.on_unpack(ps, target_dir)
+        finally: self._picking_pak = False; self._pick_block_until = time.perf_counter() + 0.6
+
+    def _tick_pb_smooth(self):
+        diff = self._pb_tgt - self._pb_cur
+        if abs(diff) < 1.2:
+            self._pb_cur = self._pb_tgt; self.pb.setValue(round(self._pb_cur)); _apply_pb_theme(self.pb, self.app, round(self._pb_cur) >= 100); self._pb_timer.stop()
+            if callable(cb := getattr(self, "_pb_on_reached", None)): self._pb_on_reached = None; cb()
+            return
+        step = diff * (0.45 if self._pb_tgt >= 100.0 else 0.34)
+        self._pb_cur += (max(2.5, step) if diff > 0 else min(-2.5, step))
+        if (diff > 0 and self._pb_cur > self._pb_tgt) or (diff < 0 and self._pb_cur < self._pb_tgt): self._pb_cur = self._pb_tgt
+        self.pb.setValue(round(self._pb_cur))
+
+
+    def on_drop_card(self, tc: str, files: list):
+        if self.busy: return
+        paks = [x for x in files if os.path.isfile(to_win_long_path(x)) and x.lower().endswith((".pak", ".utoc"))]
+        if paks:
+            if tc in ("01_游戏原文件", "01_旧版原文件", "02_MOD解包", "03_打包工作区"):
+                self.on_unpack(paks, tc)
+            return
+        dst_r = self.dirs[tc]
+        def _drop_wk():
+            self._dropping_wk = True
+            try:
+                os.makedirs(to_win_long_path(dst_r), exist_ok=True)
+                copied = 0
+                for src in files:
+                    lsrc = to_win_long_path(src)
+                    if os.path.isfile(lsrc):
+                        dst = os.path.join(dst_r, os.path.basename(src))
+                        os.makedirs(to_win_long_path(os.path.dirname(dst)), exist_ok=True)
+                        shutil.copy2(lsrc, to_win_long_path(dst))
+                        copied += 1
+                    elif os.path.isdir(lsrc):
+                        for r, _, fs in os.walk(lsrc):
+                            for f in fs:
+                                if f == "工作区状态记录.txt": continue
+                                fp = os.path.join(r, f)
+                                rel = rel_content(fp, os.path.dirname(src))
+                                dst = os.path.join(dst_r, rel)
+                                os.makedirs(to_win_long_path(os.path.dirname(dst)), exist_ok=True)
+                                shutil.copy2(to_win_long_path(fp), to_win_long_path(dst))
+                                copied += 1
+                if copied:
+                    self.push_log(f"📥 已投递 {copied} 个文件 ➔ {tc}")
+                    if tc == "01_游戏原文件" and self.sw_fast_idx.isChecked():
+                        _PERSIST_INDEX_CACHE.clear()
+                        self._get_src_index(dst_r)
+                    elif tc == "03_打包工作区":
+                        with self._ws_io_lock: self._archive_new_baks(dst_r)
+                    self.app.ui_call(lambda: (self.refresh(), self.app.emit("ws_files_changed")))
+            finally:
+                self._dropping_wk = False
+        threading.Thread(target=_drop_wk, daemon=True).start()
+
+    def _init_default_schema(self):
+        schema = (
+            ("默认工作区根目录", ""), ("默认成品名", DEFAULT_PAK), ("临时成品名", ""),
+            ("解包引擎", "UE 4.27 (V11)"), ("打包引擎", "UE 4.27 (V11)"), ("加速校对", True),
+            ("全局符号字典", next((str(p) for p in __import__("pathlib").Path(__file__).resolve().parent.parent.joinpath("工具").glob("*.usmap")), "")), ("默认挂载路径", "../../../FSD/"), ("打包压缩模式", "Zlib"),
+            ("解包附加参数", ""), ("并发线程数", min((4, 6, 8, 12, 16, 24, 32), key=lambda x: abs(x - (globals().get("_PHYS_CORE_CNT") or max(4, (os.cpu_count() or 4) // 2))))), ("算力调度模式", "智能平衡"), ("自动清理临时目录", True),
+            ("检测失效旧资产", True), ("增强对比", False), ("联合处理自动修改", True),
+        )
+        sec_d = getattr(getattr(self.app, "cfg", None), "data", {}).get(GLOBAL_CFG_SEC, {})
+        res_cfg = {}
+        for sk, sv in schema:
+            if sk not in sec_d: set_global_param(self.app, sk, sv); res_cfg[sk] = sv
+            else: res_cfg[sk] = sec_d[sk]
+        self._init_cfg = res_cfg
+        self._mount_point = str(res_cfg.get("默认挂载路径", "../../../FSD/") or "../../../FSD/").strip()
+
+    def _active_proj(self) -> str:
+        tail = str(getattr(self, "_mount_point", "") or "").strip().rstrip("/\\").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+        if tail and tail not in (".", ".."): return tail
+        return _infer_proj_dir(self.dirs.get("01_游戏原文件", ""))
+
+    def _fmt_tool_cmd(self, key: str, default_tpl: str, **kw) -> list:
+        return format_tool_cmd(self.app, key, default_tpl, **kw)
+
+    def _detect_tools(self):
+        res_t = [resolve_tool_with_cfg(self.app, k) for k in ("UAssetGUI", "AssetDiff", "repak", "retoc")]
+        return parse_ue(self.cmb_uver.currentText()), parse_ue(self.cmb_pver.currentText()), *res_t
+
+    def _is_dark(self) -> bool:
+        if hasattr(self.app, "is_dark"): return getattr(self.app, "is_dark", False)
+        return (QApplication.instance().property("theme") or getattr(self.app, "theme_mode", "浅色")) == "深色"
+
+    def _get_step_pal(self) -> dict:
+        tp = getattr(self.app, "theme_palette", {}) or {}
+        fx = self.app.shared.get("theme_fx") if (getattr(self.app, "theme_mode", "") == "自定义" and isinstance(self.app.shared.get("theme_fx"), dict)) else {}
+        pal = self.palette()
+        fb = {"bg": pal.button().color().name(), "hover": pal.midlight().color().name(), "fg": pal.buttonText().color().name(), "sub": pal.placeholderText().color().name(), "bd": pal.mid().color().name()}
+        sty = {k: src[k] for src in (tp, fx) for k in ("btn_radius", "btn_gloss", "border_width", *FX_KEYS) if k in src}
+        _get = lambda k: next((src[k] for src in (fx, tp) if isinstance(src.get(k), dict) and src[k]), fb)
+        keys = ("step1", "step1_warn", "step2", "step2_warn", "step3", "step3_warn", "step4", "step4_warn")
+        return {k: {**sty, **({"btn_grad": tp.get("btn_grad") or fx.get("btn_grad")} if k == "step4" else {}), **_get(k), "rgb_flow": bool(sty.get("rgb_flow") and k in ("step2", "step3", "step4"))} for k in keys}
+
+    def _sync_card_visuals(self):
+        dk, pal, to_src = self._is_dark(), self._get_step_pal(), self.chk_to_src.isChecked()
+        s1_cur = pal["step1_warn"] if to_src else pal["step1"]
+        split_b1 = to_src and bool(get_global_param(self.app, "增强对比", False))
+        self.btn1._title = ("📥 1解包游戏原文件" if split_b1 else ("📥 源文件解包：拖入游戏原文件 (.pak)" if to_src else "📥 MOD解包：拖入 Mod (.pak)"))
+        self.btn1._sub = "拖入或点击 (.pak)" if split_b1 else "或点击选择 · 自动还原挂载路径"
+        self.btn1._warn_theme = pal["step1_warn"]
+        self.btn1.set_theme(s1_cur)
+        if hasattr(self, "btn1_mod"):
+            self.btn1_mod._warn_theme = pal["step1_warn"]; self.btn1_mod.set_theme(pal["step1_warn"]); self.btn1_mod.setVisible(split_b1)
+        for idx_b, b in enumerate((self.btn1, self.btn2, self.btn3, self.btn4)): b._rgb_off = idx_b * 0.16
+        self.btn2._warn_theme, self.btn3._warn_theme, self.btn4._warn_theme = pal["step2_warn"], pal["step3_warn"], pal["step4_warn"]
+        c_old = self.cards.get("01_旧版原文件")
+        tri_ok = bool(get_global_param(self.app, "增强对比", False)) and (c_old is not None) and (c_old.lbl_cnt.text() not in ("0 文件", "0 文件 (需放入旧版)", "统计中...", "缺失"))
+        _t3_def = ("⚖ 三方差异对比" if tri_ok else "⚖ 文件差异对比")
+        self.btn3._orig_title = _t3_def
+        if not (getattr(self.btn3, "_fb_timer", None) and self.btn3._fb_timer.isActive()):
+            self.btn3._title = _t3_def
+        self.btn2.set_theme(pal["step2"]); self.btn3.set_theme(pal["step3"])
+        self.btn3.update()
+        if getattr(self, "_pk_armed", False):
+            self.btn4._err_active = True
+        self.btn4.set_theme(pal["step4_warn"] if self.btn4._err_active else pal["step4"])
+        self.btn4.update()
+        if hasattr(self, "btn_auto_patch"):
+            self.btn_auto_patch.set_themes(pal["step4"], pal["step4_warn"])
+            if getattr(self, "_ap_has_cplx", False): self.btn_auto_patch.set_theme(pal["step4_warn"])
+            self.btn_auto_patch._rgb_off = 0.64
+        tp = {**(getattr(self.app, "theme_palette", {}) or {}), **((self.app.shared.get("theme_fx") or {}) if getattr(self.app, "theme_mode", "") == "自定义" else {})}
+        c_bg = tp.get("card") or self.palette().base().color().name()
+        c_bd = tp.get("border") or self.palette().mid().color().name()
+        for c in self.cards.values():
+            c._rad = int(tp.get("card_radius", 8))
+            c.paint_card(c_bg, c_bd, False, dk)
+        lk = self._locked_link or self._hover_link
+        c02_empty = (self.cards["02_MOD解包"].lbl_cnt.text() == "0 文件")
+        c01_has = (self.cards["01_游戏原文件"].lbl_cnt.text() not in ("0 文件", "统计中...", "缺失"))
+        src3 = "01_游戏原文件" if (c02_empty and c01_has) else "02_MOD解包"
+        static_map = {
+            "step2": [("01_游戏原文件", pal["step2"]), ("02_MOD解包", pal["step2"])],
+            "step3": [(src3, pal["step3"]), ("03_打包工作区", pal["step3"])],
+            "step4": [("03_打包工作区", pal["step4"])],
+        }
+        if (c_m := self.cards.get("01_旧版原文件")) and c_m.isVisible() and c_m.lbl_cnt.text() not in ("0 文件", "统计中...", "缺失"):
+            static_map["step2"].append(("01_旧版原文件", pal["step2"]))
+            static_map["step3"].append(("01_旧版原文件", pal["step3"]))
+
+        if lk in static_map:
+            for cn, st in static_map[lk]:
+                self.cards[cn].paint_card(st["bg"], st["bd"], True, dk, st["fg"], st["sub"])
+        elif not lk:
+            cn0 = "01_游戏原文件" if to_src else "02_MOD解包"
+            self.cards[cn0].paint_card(s1_cur["bg"], s1_cur["bd"], True, dk, s1_cur["fg"], s1_cur["sub"])
+            if to_src and (c_m := self.cards.get("01_旧版原文件")) and c_m.isVisible():
+                c_m.paint_card(s1_cur["bg"], s1_cur["bd"], True, dk, s1_cur["fg"], s1_cur["sub"])
+        ac_c = tp.get("accent") or self.palette().highlight().color().name()
+        sub_c = tp.get("sub") or self.palette().placeholderText().color().name()
+        bd_c = tp.get("border") or self.palette().mid().color().name()
+        err_c = (tp.get("zone_warn") or {}).get("sub") or sub_c
+        def _set_qss(w, q):
+            if w and w.styleSheet() != q: w.setStyleSheet(q)
+        w4_c = ((tp.get("step4_warn") or {}).get("bg") or (tp.get("zone_warn") or {}).get("sub") or err_c)
+        _set_qss(getattr(self, "lbl_enh_warn", None), f"color: {w4_c}; font-weight: bold;")
+        if hasattr(self, "pb"): _apply_pb_theme(self.pb, self.app, self.pb.value() >= 100)
+        if (ap_w := getattr(self, "_embedded_ap", None)) and hasattr(ap_w, "pb"): _apply_pb_theme(ap_w.pb, self.app, ap_w.pb.value() >= 100)
+        if hasattr(self, "chk_to_src"): self.chk_to_src.update()
+        for sw in (getattr(self, "sw_miss_old", None), getattr(self, "sw_enh_diff", None), *getattr(self, "_ap_algo_chks", [])):
+            if sw: sw.update()
+        has_rgb = any(b._theme.get("rgb_flow") or b._theme.get("hud_scan") or b._theme.get("cyber_flow") for b in self.step_btns)
+        if has_rgb:
+            if not getattr(self, "_rgb_timer", None):
+                self._rgb_timer = QTimer(self, timerType=Qt.CoarseTimer)
+                self._rgb_timer.timeout.connect(lambda: [b.update() for b in self.step_btns if (b._theme.get("rgb_flow") or b._theme.get("hud_scan") or b._theme.get("cyber_flow"))])
+            if not self._rgb_timer.isActive(): self._rgb_timer.start(max(25, int(getattr(self.app, "frame_interval", 25) or 25)))
+        elif getattr(self, "_rgb_timer", None) and self._rgb_timer.isActive():
+            self._rgb_timer.stop()
+
+    def _on_btn_state_changed(self): self._set_hover_link(self._hover_link)
+
+    def _sync_split_01_cards(self, enabled: bool):
+        c1, c2 = self.cards.get("01_游戏原文件"), self.cards.get("01_旧版原文件")
+        if not c1 or not c2: return
+        c1.lbl_title.setText("📁 01_游戏原文件")
+        c2.lbl_title.setText("📁 01_旧版原文件")
+        c2.setVisible(enabled); (hasattr(self, "chk_to_src") and self._sync_card_visuals())
+
+
+    def _set_diff_tab_pulse(self, active: bool, warn: bool = False):
+        self._diff_tab_active, self._diff_tab_warn = bool(active), bool(warn)
+        if not hasattr(self, "_sub_nb"): return
+        tb = self._sub_nb.tabBar()
+        if not active:
+            if getattr(self, "_tab_pulse_tm", None): self._tab_pulse_tm.stop()
+            tb.setTabTextColor(1, QColor()); return
+        if not getattr(self, "_tab_pulse_tm", None):
+            self._tab_pulse_tm = QTimer(self, timerType=Qt.CoarseTimer)
+            self._tab_pulse_tm.timeout.connect(self._tick_diff_tab_pulse)
+        self._tick_diff_tab_pulse()
+        if not self._tab_pulse_tm.isActive(): self._tab_pulse_tm.start(max(25, int(getattr(self.app, "frame_interval", 25) or 25)))
+
+    def _tick_diff_tab_pulse(self):
+        if not getattr(self, "_diff_tab_active", False) or not hasattr(self, "_sub_nb"): return
+        pal = self._get_step_pal()
+        st = pal["step4_warn"] if getattr(self, "_diff_tab_warn", False) else pal["step4"]
+        spd = float((getattr(self.app, "theme_palette", {}) or {}).get("pulse_speed", 1.0) or 1.0)
+        t = (math.sin(time.perf_counter() * 5.0 * spd) + 1.0) / 2.0
+        base_c = self.palette().tabTextColor(1) if hasattr(self.palette(), "tabTextColor") else self.palette().windowText().color()
+        hi_c = QColor(st.get("bg") or st.get("bd") or self.palette().highlight().color().name())
+        self._sub_nb.tabBar().setTabTextColor(1, _qcolor_lerp(base_c, hi_c, 0.25 + 0.75 * t))
+
+    def _run_pulse(self):
+        lk = self._locked_link or self._hover_link
+        if not lk: return
+        dk, pal, to_src = self._is_dark(), self._get_step_pal(), self.chk_to_src.isChecked()
+        spd = float((getattr(self.app, "theme_palette", {}) or {}).get("pulse_speed", 1.0) or 1.0)
+        t = (math.sin(time.perf_counter() * 5.2 * spd) + 1.0) / 2.0
+        rules = {
+            "step1": ("01_游戏原文件" if to_src else "02_MOD解包", pal["step1_warn"] if to_src else pal["step1"]), "step1_mod": ("01_旧版原文件" if bool(get_global_param(self.app, "增强对比", False)) else "01_游戏原文件", pal["step1_warn"]),
+            "step2": ("03_打包工作区", pal["step2"]),
+            "step3": ("04_文件差异对比", pal["step3"]),
+            "step4": ("05_成品Pak输出", pal["step4"]),
+        }
+        if lk in rules:
+            cn, st = rules[lk]
+            if not self.cards[cn]._dragging and not self.cards[cn]._hovered:
+                bg_h = _qcolor_lerp(st["bg"], st["hover"], t).name()
+                bd_h = _qcolor_lerp(st["bd"], st["fg"], t).name()
+                self.cards[cn].paint_card(bg_h, bd_h, True, dk, st["fg"], st["sub"])
+
+    def _set_hover_link(self, mode):
+        self._hover_link = mode
+        active = self._locked_link or self._hover_link
+        self._sync_card_visuals()
+        if active:
+            self._run_pulse()
+            if not self._pulse_timer.isActive(): self._pulse_timer.start(max(25, int(getattr(self.app, "frame_interval", 25) or 25)))
+        else:
+            self._pulse_timer.stop()
+    def _apply_scale_layout(self, scale: int = 100):
+        r = _ui_ratio()
+        if hasattr(self, "f_lf"): self.f_lf.setFixedWidth(round(308 * r))
+        if hasattr(self, "btn1"):
+            for sb in getattr(self, "step_btns", []): sb._scale = r
+            self.btn1.setFixedHeight(round(96 * r)); self.btn1_mod.setFixedHeight(round(96 * r)); self.btn2.setFixedHeight(round(36 * r))
+            self.btn3.setFixedHeight(round(36 * r)); self.btn4.setFixedHeight(round(40 * r)); self.btn_auto_patch.sync_w()
+        if hasattr(self, "lbl_hero_ver"):
+            u_v = str(get_global_param(self.app, "解包引擎", "UE 4.27 (V11)") or "").strip()
+            p_v = str(get_global_param(self.app, "打包引擎", "UE 4.27 (V11)") or "").strip()
+            self.lbl_hero_ver.setText(f"⚙️ 引擎版本: {u_v}" if u_v == p_v else f"⚙️ 解包: {u_v}  ·  打包: {p_v}")
+            self.lbl_hero_ver.setStyleSheet(f"font-weight: bold; font-size: {round(12.5 * r)}px;")
+        if hasattr(self, "b_ref"): self.b_ref.apply_scale(r)
+        if getattr(self, "_embedded_ap", None) and hasattr(self._embedded_ap, "apply_scale"): self._embedded_ap.apply_scale(r)
+        if hasattr(self, "sw_miss_old"): self.sw_miss_old.update()
+        if hasattr(self, "sw_enh_diff"): self.sw_enh_diff.update()
+        if hasattr(self, "pb"): self.pb.setFixedHeight(max(18, round(22 * r)))
+        if hasattr(self, "tree_ws"): self.tree_ws.verticalHeader().setDefaultSectionSize(round(30 * r)); self._fit_ws_cols()
+        for fb in getattr(self, "_fb_btns", []): fb.sync_w()
+        if hasattr(self, "b_clr"): self.b_clr.sync_w()
+        if hasattr(self, "btn_rst"): self.btn_rst.setFixedWidth(max(self.btn_rst.fontMetrics().horizontalAdvance("⚠ 确认还原"), self.btn_rst.fontMetrics().horizontalAdvance("🔄 还原原版")) + max(40, round(46 * r)))
+        for card in self.cards.values():
+            card._scale = r; card.setMinimumHeight(round(62 * r))
+            if card.layout():
+                card.layout().setContentsMargins(round(12 * r), round(9 * r), round(12 * r), round(9 * r))
+                card.layout().setSpacing(round(4 * r))
+        self._sync_card_visuals()
+        for lb in (getattr(self, "lbl_lg", None), getattr(self, "lbl_lst", None)):
+            if lb: lb.setStyleSheet(f"font-weight: bold; font-size: {round(12 * r)}px;")
+        if hasattr(self, "txt_log"): self.txt_log.setStyleSheet(f"font-family: 'Microsoft YaHei UI', 'Segoe UI', Consolas; font-size: {round(12 * r)}px;")
+        for attr in ("cmb_uver", "cmb_pver", "cmb_mnt"):
+            if hasattr(self, attr): getattr(self, attr).setMinimumWidth(round(170 * r))
+
+    def _is_any_work_busy(self) -> bool:
+        if self.busy or getattr(self, "_writing_idx", False) or getattr(self, "_dropping_wk", False): return True
+        if time.perf_counter() < getattr(self, "_ap_cooldown_until", 0.0): return True
+        if getattr(self.app, "_busy", False): return True
+        ap_w = getattr(self, "_embedded_ap", None) or self.app.shared.get("auto_patch_page")
+        return bool(getattr(ap_w, "_busy", False))
+
+    def _sync_global_dirs(self):
+        for n, _ in WORK_DIRS:
+            self.dirs[n] = get_global_param(self.app, f"文件夹{n}")
+            if n in self.cards: self.cards[n].folder = self.dirs[n]
+        self.dirs["01_旧版原文件"] = get_global_param(self.app, "文件夹01_旧版原文件")
+        if "01_旧版原文件" in self.cards: self.cards["01_旧版原文件"].folder = self.dirs["01_旧版原文件"]
+        if hasattr(self, "ed_old_src"): self.ed_old_src.setText(self.dirs["01_旧版原文件"])
+        nv = str(get_global_param(self.app, "默认挂载路径", "../../../FSD/") or "../../../FSD/").strip()
+        self._mount_point = nv
+        if hasattr(self, "cmb_mnt") and self.cmb_mnt.currentText() != nv:
+            self.cmb_mnt.blockSignals(True); self.cmb_mnt.setCurrentText(nv); self.cmb_mnt.blockSignals(False)
+        self._load_ws_ledger()
+        self.refresh()
+
+    def _sync_dir_watcher(self):
+        paths = {clean_path(self.dirs[k]) for k in ("02_MOD解包", "03_打包工作区", "04_文件差异对比") if os.path.isdir(to_win_long_path(self.dirs.get(k, "")))}
+        cur = set(self._dir_watcher.directories())
+        if cur - paths: self._dir_watcher.removePaths(list(cur - paths))
+        if paths - cur: self._dir_watcher.addPaths(list(paths - cur))
+        if self._dir_watcher.files(): self._dir_watcher.removePaths(self._dir_watcher.files())
+
+    def _on_fs_changed(self):
+        if not self._is_any_work_busy():
+            self._sync_dir_watcher()
+            if self.isVisible(): self.refresh()
+
+
+    def _get_src_index(self, src_r: str) -> dict:
+        self._writing_idx = True
+        try: return build_or_load_src_index(src_r, use_cache=self.sw_fast_idx.isChecked(), log_fn=self.push_log)
+        finally: self._writing_idx = False
+
+    def _scan_dir_stems(self, folder: str) -> dict:
+        items, lp = {}, to_win_long_path(folder)
+        if os.path.isdir(lp):
+            stack, base_len = [lp], len(lp.rstrip("\\/")) + 1
+            while stack:
+                cur = stack.pop()
+                try:
+                    with os.scandir(cur) as it:
+                        for entry in it:
+                            if entry.is_dir(follow_symlinks=False): stack.append(entry.path)
+                            elif entry.is_file(follow_symlinks=False) and entry.name != "工作区状态记录.txt" and not re.search(r"\.(?:bak\d*|tmp|txt|json)$", entry.name, re.I):
+                                items[os.path.splitext(entry.path[base_len:])[0]] = entry.path
+                except Exception: pass
+        return items
+
+    def _match_plan(self, items: dict, src_r: str):
+        plan, wrong, src_idx, dir_hints, known_dirs, stage12, ambig = [], [], None, {}, set(), [], []
+        _pj_cur = self._active_proj(); pj_low = _pj_cur.lower(); _fix_fsd = lambda b: os.path.join(_pj_cur, b) if (b and _pj_cur and not b.lower().startswith(pj_low + "\\") and b.lower().startswith("content\\")) else b
+        def _reg_hint(ns: str, bs: str):
+            known_dirs.add(os.path.dirname(bs).lower())
+            sd, bd = os.path.dirname(ns), os.path.dirname(bs)
+            while bd:
+                dir_hints.setdefault(sd.lower(), bd)
+                if not sd or os.path.basename(sd).lower() != os.path.basename(bd).lower(): break
+                sd, bd = os.path.dirname(sd), os.path.dirname(bd)
+        # 第1级(精确路径硬匹配) & 第2级(截断路径补全反推 FSD\Content\...)
+        for s, sample in sorted(items.items()):
+            norm_s = os.path.normpath(s).lstrip("\\/")
+            m_c = re.search(r"(?:^|.*\\)(Content\\.+)$", norm_s, re.I)
+            raw_no_fsd = m_c.group(1) if m_c else re.sub(r"^(?:FSD\\)+", "", norm_s, flags=re.I)
+            has_content = bool(m_c) or raw_no_fsd.lower().startswith("content\\")
+            canonical = os.path.join(_pj_cur, raw_no_fsd) if (has_content and _pj_cur) else raw_no_fsd
+            cands = [c for c in dict.fromkeys((canonical, raw_no_fsd, norm_s, os.path.join(_pj_cur, "Content", raw_no_fsd), os.path.join(_pj_cur, "Content", norm_s))) if c]
+            base = _fix_fsd(next((c for c in cands if any(os.path.isfile(to_win_long_path(os.path.join(src_r, c + ext))) for ext in (".uasset", ".uexp", ""))), ""))
+            if base: _reg_hint(norm_s, base)
+            stage12.append((norm_s, sample, base, canonical, has_content))
+        # 第3级(全库索引搜索：唯一直接命中；多候选结合已知目录锚点与父级路径消歧，打平跳过)
+        stage3 = []
+        for norm_s, sample, base, canonical, has_content in stage12:
+            if not base:
+                if src_idx is None: src_idx = self._get_src_index(src_r)
+                found_list = [_fix_fsd(x) for x in src_idx.get(os.path.basename(canonical).lower(), [])]
+                if len(found_list) == 1:
+                    base = found_list[0]; _reg_hint(norm_s, base)
+                elif len(found_list) > 1:
+                    in_parts = [p.lower() for p in norm_s.split("\\") if p]
+                    def _score(cand: str) -> int:
+                        cp = [p.lower() for p in cand.split("\\") if p]
+                        sc = sum(1 for a, b in zip(reversed(in_parts), reversed(cp)) if a == b)
+                        anc = 50 if os.path.dirname(cand).lower() in known_dirs else 0
+                        return anc + sc * 10 + (1 if (_pj_cur and cand.lower().startswith(pj_low + "\\")) else 0)
+                    scored = sorted(((_score(c), c) for c in found_list), reverse=True)
+                    if scored[0][0] > scored[1][0]: base = scored[0][1]; _reg_hint(norm_s, base)
+                    else: ambig.append(os.path.basename(norm_s))
+                elif not found_list and len(os.path.basename(canonical)) >= 8:
+                    import difflib
+                    bn_l = os.path.basename(canonical).lower()
+                    if near_k := difflib.get_close_matches(bn_l, list(src_idx.keys()), n=1, cutoff=0.88):
+                        if len(cands_n := src_idx.get(near_k.__getitem__(0), [])) == 1:
+                            base = _fix_fsd(cands_n.__getitem__(0)); _reg_hint(norm_s, base)
+            stage3.append((norm_s, sample, base, canonical, has_content))
+        if ambig: self.push_log(f"  ⚠ 跳过 {len(ambig)} 个重名且无父目录线索的资产（请保留上级文件夹后拖入）: {', '.join(ambig[:8])}")
+        # 第4级(已知文件相对路径推导，带飞MOD自建新资产)
+        for norm_s, sample, base, canonical, has_content in stage3:
+            target = base
+            if not target:
+                cur_d = os.path.dirname(norm_s)
+                while True:
+                    if hd := dir_hints.get(cur_d.lower(), ""):
+                        target = os.path.join(hd, os.path.relpath(norm_s, cur_d) if cur_d else os.path.basename(norm_s)); break
+                    if not cur_d or (nxt_d := os.path.dirname(cur_d)) == cur_d: break
+                    cur_d = nxt_d
+                if not target and has_content: target = canonical
+            if target and os.path.normcase(norm_s) != os.path.normcase(target): wrong.append((norm_s, target))
+            plan.append((norm_s, sample, base, target or canonical))
+        return plan, wrong
+
+    def _auto_organize_folder(self, folder: str, label: str) -> int:
+        src_r = self.dirs["01_游戏原文件"]
+        if not os.path.isdir(to_win_long_path(src_r)) or not os.path.isdir(to_win_long_path(folder)): return 0
+        items = self._scan_dir_stems(folder)
+        if not items: return 0
+        _, wrong = self._match_plan(items, src_r)
+        moved, healed = 0, 0
+        for s, base in wrong:
+            if not (sample := items.get(s, "")): continue
+            st, _ = os.path.splitext(sample)
+            rel_baks = [fn[len(os.path.basename(st)):] for fn in os.listdir(os.path.dirname(st)) if fn.lower().startswith(os.path.basename(st).lower() + ".") and re.search(r"\.bak\d*$", fn, re.I)]
+            for e in dict.fromkeys([".uasset", ".uexp", ".ubulk", ".uptnl", *rel_baks]):
+                if os.path.isfile(to_win_long_path(st + e)):
+                    nf = os.path.join(folder, base + e); os.makedirs(to_win_long_path(os.path.dirname(nf)), exist_ok=True)
+                    if os.path.normcase(st + e) != os.path.normcase(nf):
+                        if os.path.isfile(to_win_long_path(nf)): os.remove(to_win_long_path(nf))
+                        shutil.move(to_win_long_path(st + e), to_win_long_path(nf))
+            moved += 1
+        if moved:
+            for r, _, _ in os.walk(to_win_long_path(folder), topdown=False):
+                if os.path.normcase(r) != os.path.normcase(to_win_long_path(folder)) and not os.listdir(r): os.rmdir(r)
+            items = self._scan_dir_stems(folder)
+        enh_02 = (label == "02_MOD解包") and bool(get_global_param(self.app, "增强对比", False))
+        old_r = self.dirs.get("01_旧版原文件", "")
+        plan, _ = self._match_plan(items, src_r)
+        miss_in_old = []
+        for _, _, base, _ in plan:
+            if base and any(os.path.isfile(to_win_long_path((tgt_stem := os.path.join(folder, base)) + x)) for x in (".uasset", ".uexp", ".ubulk", ".uptnl")):
+                _pj_b = self._active_proj(); alt_b = base[len(_pj_b)+1:] if (_pj_b and base.lower().startswith(_pj_b.lower() + "\\")) else (os.path.join(_pj_b, base) if _pj_b else base)
+                for e in (".uasset", ".uexp", ".ubulk", ".uptnl"):
+                    if not os.path.isfile(to_win_long_path(tgt_stem + e)):
+                        cand_old = next((p for c in (base, alt_b) if os.path.isfile(to_win_long_path(p := os.path.join(old_r, c + e)))), "") if enh_02 else ""
+                        cand_new = next((p for c in (base, alt_b) if os.path.isfile(to_win_long_path(p := os.path.join(src_r, c + e)))), "")
+                        if cand_old:
+                            os.makedirs(to_win_long_path(os.path.dirname(tgt_stem + e)), exist_ok=True)
+                            shutil.copy2(to_win_long_path(cand_old), to_win_long_path(tgt_stem + e)); healed += 1
+                        elif enh_02 and cand_new:
+                            miss_in_old.append((cand_new, tgt_stem + e))
+                        elif not enh_02 and cand_new:
+                            os.makedirs(to_win_long_path(os.path.dirname(tgt_stem + e)), exist_ok=True)
+                            shutil.copy2(to_win_long_path(cand_new), to_win_long_path(tgt_stem + e)); healed += 1
+        if miss_in_old and self._ask_sync_threadsafe("伴生文件调用确认", f"02_MOD解包 缺少 {len(miss_in_old)} 个伴生文件，且在 01_旧版原文件 中未找到。\n\n是否改为从 01_游戏原文件（新版原版）调用补全？"):
+            for s_new, d_tgt in miss_in_old:
+                os.makedirs(to_win_long_path(os.path.dirname(d_tgt)), exist_ok=True)
+                shutil.copy2(to_win_long_path(s_new), to_win_long_path(d_tgt)); healed += 1
+        if moved or healed: self.push_log(f"  🔧 [{label}] 已自动理顺归位 {moved} 组路径，补全 {healed} 个伴生文件")
+        return moved + healed
+
+    def _ask_sync_threadsafe(self, title: str, text: str) -> bool:
+        if threading.current_thread() is threading.main_thread():
+            return ask_yes_no_sync(title, text, self)
+        evt, box = threading.Event(), [False]
+        self.app.ui_call(lambda: (box.__setitem__(0, ask_yes_no_sync(title, text, self)), evt.set()))
+        evt.wait()
+        return box[0]
+    def _list_bak_versions(self, fp: str) -> list: return list_bak_versions(fp)
+    def _undo_one_step(self, fp: str) -> int: return undo_asset_one_step(fp)
+
+    def _asset_cur_mtime(self, fp: str) -> int:
+        stem, _ = os.path.splitext(fp); mt = 0
+        for ext in (".uasset", ".uexp"):
+            if os.path.isfile(p := to_win_long_path(stem + ext)):
+                try: mt = max(mt, os.stat(p).st_mtime_ns)
+                except Exception: pass
+        return mt
+
+    def _mark_asset_clean(self, rel_p: str, fp: str):
+        self._ws_base_mt[os.path.normcase(rel_p)] = self._asset_cur_mtime(fp)
+
+
+    def _fit_ws_cols(self):
+        if hasattr(self, "tree_ws"):
+            self.tree_ws._once_fitted_cols = {}
+            self.tree_ws.apply_col_schema()
+
+    def _fill_ws_row(self, r: int, row_t: tuple, _n: int):
+        _, _, _, _, fn, rd, st_txt, d_txt, fp, tp, rel_p = row_t
+        it0, it1, it2, it3 = QTableWidgetItem(re.sub(r"\.uasset$", "", fn, flags=re.I)), QTableWidgetItem(rd), QTableWidgetItem(st_txt), QTableWidgetItem(d_txt); it0.setToolTip(f"[{detect_uasset_category(fp)}]  {rel_p}")
+        _sc = "#10B981" if "已修改" in st_txt else ("#F59E0B" if "待修改" in st_txt else ("#3B82F6" if "新增" in st_txt else ""))
+        if _sc: it2.setForeground(QColor(_sc))
+        it2.setTextAlignment(Qt.AlignCenter); it3.setTextAlignment(Qt.AlignCenter)
+        self.tree_ws.setItem(r, 0, it0); self.tree_ws.setItem(r, 1, it1); self.tree_ws.setItem(r, 2, it2); self.tree_ws.setItem(r, 3, it3)
+
+    def refresh_assets(self):
+        self._ra_gen = getattr(self, "_ra_gen", 0) + 1; cur_g = self._ra_gen
+        wk_d, diff_d = self.dirs["03_打包工作区"], self.dirs["04_文件差异对比"]
+        if not os.path.isdir(to_win_long_path(wk_d)):
+            self.asset_map.clear(); self.tree_ws.setRowCount(0); self._ws_disp_rows = []; return
+        checked_set, base_mt_map, nobase_set, dir_map = set(getattr(self, "_ws_checked", set())), dict(getattr(self, "_ws_base_mt", {})), set(getattr(self, "_ws_nobase", set())), dict(getattr(self, "_ws_dir_map", {}))
+        def _bg_walk():
+            rows = []
+            for r, _, fs in os.walk(to_win_long_path(wk_d)):
+                fs_low = {x.lower() for x in fs}
+                for f in fs:
+                    if f.lower().endswith(".uasset"):
+                        fp = os.path.join(r, f); rel_p = os.path.relpath(fp, to_win_long_path(wk_d)); rk = os.path.normcase(rel_p)
+                        _pj_r = self._active_proj(); rc_stem, _ = os.path.splitext(os.path.relpath(fp, to_win_long_path(wk_d))); alt_stem = rc_stem[len(_pj_r)+1:] if (_pj_r and rc_stem.lower().startswith(_pj_r.lower() + "\\")) else (os.path.join(_pj_r, rc_stem) if _pj_r else rc_stem)
+                        tp = next((p for p in (os.path.join(diff_d, rc_stem + ".txt"), os.path.join(diff_d, alt_stem + ".txt")) if os.path.isfile(to_win_long_path(p))), ""); hd = bool(tp)
+                        if rk in nobase_set: st_txt = "🆕 新增资产" if dir_map.get(rk) == "🆕" else "无基准"
+                        elif hd:
+                            is_new_a = (dir_map.get(rk) == "🆕") or (os.path.getsize(to_win_long_path(tp)) < 380)
+                            is_mod = any(x.startswith(os.path.splitext(f)[0].lower() + '.') and '.bak' in x for x in fs_low) or (base_mt_map.get(rk, 0) > 0 and self._asset_cur_mtime(fp) > base_mt_map.get(rk, 0))
+                            st_txt = "🆕 新增资产" if is_new_a else ("✅ 已修改" if is_mod else "📝 待修改")
+                        else: st_txt = "✅ 一致" if (rk in checked_set or rk in dir_map) else "未对比"
+                        d_txt = dir_map.get(rk, "—") if (rk in checked_set or hd) else "—"
+                        rows.append((not hd, 0, f.lower(), os.path.dirname(rel_p).lower(), f, os.path.dirname(rel_p) or ".", st_txt, d_txt, fp, tp if hd else "", rel_p))
+            sorted_rows = sorted(rows, key=lambda x: x[:4])
+            def _ui_bind():
+                if cur_g != getattr(self, "_ra_gen", 0): return
+                self.asset_map.clear(); self._ws_disp_rows = sorted_rows
+                for idx_r, it_r in enumerate(sorted_rows): self.asset_map[idx_r] = (it_r[8], it_r[9], it_r[10])
+                self._fit_ws_cols()
+                self.tree_ws.set_virtual_data(sorted_rows, self._fill_ws_row)
+            self.app.ui_call(_ui_bind)
+        threading.Thread(target=_bg_walk, daemon=True).start()
+
+
+    def refresh(self, init: bool = False, manual: bool = False):
+        if manual and hasattr(self, "b_ref"): self.b_ref.spin()
+        self._sync_dir_watcher(); self.refresh_assets()
+        def wk():
+            def _cnt(k, p):
+                if k == "01_游戏原文件" and self.sw_fast_idx.isChecked() and os.path.isfile(to_win_long_path(cf := os.path.join(clean_path(p), ".tb_index.json"))):
+                    try: return int(json.load(open(to_win_long_path(cf), "r", encoding="utf-8")).get("cnt", 0))
+                    except Exception: pass
+                return _fast_count_files(p)
+            enh_active = bool(get_global_param(self.app, "增强对比", False))
+            st = {k: (_cnt(k, p) if (k != "01_旧版原文件" or enh_active) else 0) for k, p in self.dirs.items()}
+            def _apply():
+                for k, c in st.items():
+                    if k in self.row_w: self.row_w[k].setText(f"✅ {c} 个文件" if c > 0 else ("空目录 (0)" if c == 0 else "⚠ 缺失"))
+                    if k == "01_旧版原文件" and enh_active and c == 0:
+                        self.cards[k].lbl_cnt.setText("0 文件 (需放入旧版)")
+                        w4 = ((getattr(self.app, "theme_palette", {}) or {}).get("step4_warn") or {})
+                        if w4: self.cards[k].paint_card(w4.get("bg", self.palette().base().color().name()), w4.get("bd", self.palette().highlight().color().name()), True, self._is_dark(), w4.get("fg"), w4.get("bg"))
+                    else:
+                        self.cards[k].lbl_cnt.setText(f"{c} 文件" if c >= 0 else "缺失")
+                self._sync_card_visuals()
+                if not self._is_any_work_busy():
+                    if st.get("04_文件差异对比", 0) > 0:
+                        ap_w = self._ensure_diff_tab()
+                        if ap_w and not ap_w._busy: ap_w.scan_reports()
+                    else:
+                        self._set_diff_tab_pulse(False)
+                        if ap_w := getattr(self, "_embedded_ap", None): ap_w._items = []; ap_w._render_rows(); ap_w.emit_stats()
+                if not self._is_any_work_busy() and st.get("01_游戏原文件", 0) <= 0: self.chk_to_src.setChecked(True)
+                elif not self._is_any_work_busy() and self.sw_fast_idx.isChecked() and st.get("01_游戏原文件", 0) > 0 and not os.path.isfile(to_win_long_path(os.path.join(self.dirs["01_游戏原文件"], ".tb_index.json"))):
+                    threading.Thread(target=lambda: self._get_src_index(self.dirs["01_游戏原文件"]), daemon=True).start()
+            self.app.ui_call(_apply)
+        threading.Thread(target=wk, daemon=True).start()
+
+    def run_bg(self, tip: str, fn, ok_btn=None, ok_txt: str = ""):
+        if self.busy: return
+        self.busy, t_start = True, time.perf_counter()
+        lk_map = {self.btn1: "step1", self.btn2: "step2", self.btn3: "step3", self.btn4: "step4"}
+        for b in self.step_btns:
+            b._active_lock = (b is ok_btn); b._hov = (b is ok_btn); b.setEnabled(False); b._apply_style(); b.repaint()
+        self.chk_to_src.setEnabled(False); self._locked_link = lk_map.get(ok_btn); self._set_hover_link(self._locked_link)
+        self.app.set_busy(True, tip); self.push_log(tip, True); self._set_pb_smooth(0, True)
+        def wrap():
+            try: ok, end = fn()
+            except Exception as ex: ok, end = False, f"❌ 异常: {ex}"; self.push_log(end)
+            def _done():
+                self.refresh()
+                def _unlock_steps():
+                    self.busy = False; self._locked_link = None; self._set_hover_link(None)
+                    for b in self.step_btns:
+                        b._active_lock = False; b._hov = False; b.setEnabled(True); b._apply_style()
+                    self.chk_to_src.setEnabled(True)
+                    if ok and ok_btn and ok_txt: ok_btn.flash_success(ok_txt, 2000)
+                    elif not ok and ok_btn: ok_btn.flash_error(end, 2200)
+                    if ok and end:
+                        self.txt_log.appendPlainText(end)
+                        self.txt_log.verticalScrollBar().setValue(self.txt_log.verticalScrollBar().maximum())
+                    self.app.set_busy(False, ""); self.app.beep("ok" if ok else "err")
+                    if end and hasattr(self.app, "toast"): self.app.toast(end, "ok" if ok else "err", 2800)
+                min_hold = max(80, int((0.38 - (time.perf_counter() - t_start)) * 1000))
+                self._set_pb_smooth(100 if ok else 0, not ok, on_reached=lambda: QTimer.singleShot(min_hold, _unlock_steps))
+            self.app.ui_call(_done)
+        threading.Thread(target=wrap, daemon=True).start()
+    def on_unpack(self, files: list, target_dir: str = ""):
+        if target_dir == "01_旧版原文件" and not bool(get_global_param(self.app, "增强对比", False)): target_dir = ""
+        use_rt = ("Retoc" in self.cmb_uver.currentText())
+        paks = [f for f in files if os.path.isfile(to_win_long_path(f)) and f.lower().endswith((".pak", ".utoc") if use_rt else (".pak",))]
+        if not paks: return self.btn1.flash_error("⚠ 请拖入有效的 .pak/.utoc 文件")
+        _, _, _, _, repak, retoc = self._detect_tools()
+        if (use_rt and not retoc) or (not use_rt and not repak): return self.btn1.flash_error("⚠ 未找到解包工具")
+        to_src, sz = self.chk_to_src.isChecked(), sum(os.path.getsize(to_win_long_path(x)) for x in paks)
+        is_base_tgt = to_src or (target_dir in ("01_游戏原文件", "01_旧版原文件"))
+        disp_nm = f"{os.path.basename(paks[0])} 等 {len(paks)} 个包" if len(paks) > 1 else os.path.basename(paks[0])
+        if not is_base_tgt and sz > 524288000 and not ask_yes_no_sync("文件体积提示", f"文件总体积较大（{disp_nm} > 500MB），确定全部解包吗？", self): return
+        if is_base_tgt and sz < 524288000 and not ask_yes_no_sync("文件体积提示", f"文件总体积较小（{disp_nm} < 500MB），确定全部解包吗？", self): return
+        if not to_src and len(paks) == 1: self.ent_pak.setText(os.path.basename(paks[0]))
+        def _wk():
+            t0, base_out = time.perf_counter(), self.dirs[target_dir or ("01_游戏原文件" if to_src else "02_MOD解包")]
+            os.makedirs(to_win_long_path(base_out), exist_ok=True)
+            ext_a = [x for x in str(get_global_param(self.app, "解包附加参数", "") or "").split() if x]
+            for idx_p, pk in enumerate(paks, 1):
+                if len(paks) > 1: self.push_log(f"  📦 ({idx_p}/{len(paks)}) 正在解包: {os.path.basename(pk)}")
+                if use_rt:
+                    t_utoc = (os.path.splitext(pk)[0] + ".utoc") if os.path.isfile(to_win_long_path(os.path.splitext(pk)[0] + ".utoc")) else pk
+                    init_c, evt_r = max(0, _fast_count_files(base_out)), threading.Event()
+                    def _mon_rt(ic=init_c, ip=idx_p, np=len(paks)):
+                        step = 0.08
+                        while not evt_r.is_set():
+                            cur = max(0, _fast_count_files(base_out) - ic)
+                            step = min(0.95, step + (0.04 if cur > 0 else 0.02))
+                            self.app.ui_call(self._set_pb_smooth, int(((ip - 1 + step) / np) * 100))
+                            evt_r.wait(0.18)
+                    threading.Thread(target=_mon_rt, daemon=True).start()
+                    try:
+                        rc, out_rt, err_rt = self.app.run_cmd(self._fmt_tool_cmd("工具_retoc", '"{exe}" to-legacy "{utoc}" "{out}"', exe=safe_short_path(retoc), utoc=safe_short_path(t_utoc), out=safe_short_path(base_out)))
+                    finally: evt_r.set()
+                    if rc != 0:
+                        raw_e = (err_rt or out_rt or "").strip()
+                        if raw_e: self.push_log(f"  ❌ [Retoc详情] {raw_e.splitlines()[-1]}")
+                        return False, f"❌ {translate_tool_error(raw_e, 'Retoc 解包')}"
+                else:
+                    s_rp, s_pk, s_out = safe_short_path(repak), safe_short_path(pk), safe_short_path(base_out)
+                    _, out_ls, _ = self.app.run_cmd([s_rp, "list", s_pk])
+                    tot_f, init_c, evt = len(out_ls.splitlines()), max(0, _fast_count_files(base_out)), threading.Event()
+                    def _mon(tf=tot_f, ic=init_c, ip=idx_p, np=len(paks)):
+                        while not evt.is_set():
+                            cur = max(0, _fast_count_files(base_out) - ic)
+                            sub_pct = min(0.98, cur / tf) if tf > 0 else 0.5
+                            self.app.ui_call(self._set_pb_smooth, int(((ip - 1 + sub_pct) / np) * 100))
+                            evt.wait(0.15)
+                    threading.Thread(target=_mon, daemon=True).start()
+                    try:
+                        rc, out_rp, err_rp = self.app.run_cmd(self._fmt_tool_cmd("工具_repak", '"{exe}" unpack --force {extra} -o "{out}" "{pak}"', exe=s_rp, extra=" ".join(ext_a), out=s_out, pak=s_pk))
+                    finally:
+                        evt.set()
+                    for warn_ln in (out_rp + "\n" + err_rp).splitlines():
+                        if any(k in warn_ln.lower() for k in ("warn", "error", "skip", "fail", "unsupported")):
+                            self.push_log(f"  ⚠ [Repak] {warn_ln.strip()}")
+                    if rc != 0: return False, f"❌ {translate_tool_error(err_rp or out_rp, 'Repak 解包')}"
+            if not target_dir and to_src and self.sw_fast_idx.isChecked(): _PERSIST_INDEX_CACHE.clear(); self._get_src_index(base_out)
+            if to_src or target_dir: self.app.ui_call(self.chk_to_src.setChecked, False)
+            cnt_after = _fast_count_files(base_out)
+            if len(paks) == 1 and not use_rt and tot_f > 0 and (cnt_after - init_c) < tot_f:
+                self.push_log(f"  ⚠ 注意：包内清单共 {tot_f} 项，本次新增 {cnt_after - init_c} 项（其余为同名覆盖或目录条目）")
+            return True, f"⚡ [1/4] 解包完成 ({time.perf_counter()-t0:.2f}s · {cnt_after:,} 文件)"
+        self.run_bg(f"⚡ [1/4] 正在解包 ➔ {target_dir or ('01_游戏原文件' if to_src else '02_MOD解包')}: {disp_nm} ...", _wk, self.btn1_mod if target_dir == "01_旧版原文件" else self.btn1)
+
+    def on_verify(self):
+        mod_r, dst_r = self.dirs["02_MOD解包"], self.dirs["03_打包工作区"]
+        has_02, has_03 = _fast_count_files(mod_r) > 0, _fast_count_files(dst_r) > 0
+        if not has_02 and not has_03: return self.btn2.flash_error("⚠ 02 与 03 工作区均为空")
+        enh_v = bool(get_global_param(self.app, "增强对比", False))
+        def _wk():
+            has_old_v = _fast_count_files(self.dirs.get("01_旧版原文件", "")) > 0
+            if enh_v and not has_old_v: self.push_log("💡 提示：已开启增强对比，但 01_旧版原文件 为空，本次将按常规单基准校对")
+            src_r = self.dirs["01_游戏原文件"]
+            if self.sw_fast_idx.isChecked() and os.path.isdir(to_win_long_path(src_r)) and not os.path.isfile(to_win_long_path(os.path.join(src_r, ".tb_index.json"))):
+                self.push_log("  ⏳ 首次校对正在建立 01_游戏原文件 极速索引（仅需一次）...")
+                self.app.ui_call(self._set_pb_smooth, 5)
+                self._get_src_index(src_r)
+            self.app.ui_call(self._set_pb_smooth, 12)
+            with self._ws_io_lock:
+                if has_02: self._auto_organize_folder(mod_r, "02_MOD解包")
+                self.app.ui_call(self._set_pb_smooth, 22)
+                if has_03: self._auto_organize_folder(dst_r, "03_打包工作区")
+            self.app.ui_call(self._set_pb_smooth, 30)
+            plan, _ = self._match_plan(self._scan_dir_stems(mod_r if has_02 else dst_r), src_r)
+            self.app.ui_call(self._set_pb_smooth, 40)
+            ok_p = 0
+            matched_items = [x for x in plan if x[2]]
+            tot_m = max(1, len(matched_items))
+            for idx_m, (_, _, base, _) in enumerate(matched_items, 1):
+                self.app.ui_call(self._set_pb_smooth, 35 + int((idx_m / tot_m) * 55))
+                if any(os.path.isfile(to_win_long_path(os.path.join(dst_r, base + e))) for e in (".uasset", ".uexp")): continue
+                copy_asset_bundle(os.path.join(src_r, base), os.path.join(dst_r, base), overwrite=False)
+                ok_p += 1
+            self.app.ui_call(self._set_pb_smooth, 95)
+            miss_items = [(s, smp, tgt) for s, smp, base, tgt in plan if not base]
+            msg_v = f"✅ [2/4] 校对完成：提取原版 {ok_p} 组"
+            if miss_items:
+                preview = "\n".join(f"  • {tgt}" for _, _, tgt in miss_items[:25]) + (f"\n  ...等共 {len(miss_items)} 组" if len(miss_items) > 25 else "")
+                self.push_log(f"🆕 检出 {len(miss_items)} 组原文件中不存在的 MOD 新增/旧资产：\n{preview}")
+                if bool(get_global_param(self.app, "检测失效旧资产", True)) and self._ask_sync_threadsafe("未匹配旧资产处理", f"以下 {len(miss_items)} 组文件在游戏原文件中不存在（可能为 MOD 自带新资源或官方已改名）：\n\n{preview}\n\n是否将这些旧 MOD 文件直接复制到 03_打包工作区？"):
+                    copied_old = sum(1 for _, smp, tgt in miss_items if copy_asset_bundle(os.path.splitext(smp)[0], os.path.join(dst_r, tgt), overwrite=False) > 0)
+                    msg_v += f" · 已复制旧MOD新增 {copied_old} 组"
+            return True, msg_v
+        self.run_bg("⚡ [2/4] 正在校对文件并提取原版资产...", _wk, self.btn2, "✅ 校对已完成")
+    def on_diff(self):
+        uv, _, gui, diff, _, _ = self._detect_tools()
+        if not diff: return self.btn3.flash_error("⚠ 未找到 AssetDiff.exe")
+        if _fast_count_files(wk_d := self.dirs["03_打包工作区"]) <= 0: return self.btn3.flash_error("⚠ 03_打包工作区 为空")
+        has_old = bool(get_global_param(self.app, "增强对比", False)) and (_fast_count_files(self.dirs.get("01_旧版原文件", "")) > 0)
+        tot_c = os.cpu_count() or 4
+        raw_th = int(get_global_param(self.app, "并发线程数", tot_c) or tot_c)
+        is_smart = str(get_global_param(self.app, "算力调度模式", "智能平衡")).startswith("智能")
+        th_n = max(4, min(64, int(tot_c * 0.72))) if is_smart else max(2, min(64, raw_th - 2 if raw_th >= tot_c and raw_th > 4 else raw_th))
+        dirs = {"01": self.dirs["01_游戏原文件"], "01_old": self.dirs.get("01_旧版原文件", ""), "02": self.dirs["02_MOD解包"], "03": wk_d, "04": self.dirs["04_文件差异对比"]}
+        tools = {"diff": diff, "gui": gui, "ue_ver": uv, "usmap": self.ent_usmap.text().strip()}
+        opts = {"has_old": has_old, "th_n": th_n, "prio_flag": " --lowprio" if is_smart else "", "cmd_fmt": self._fmt_tool_cmd}
+        def _wk():
+            ok, msg, res = run_diff_pipeline(dirs, tools, opts, self._scan_dir_stems, self._match_plan, lambda p: self.app.ui_call(self._set_pb_smooth, p))
+            for rk in res.get("nobase_rels", []): self._ws_nobase.add(rk); self._ws_checked.discard(rk)
+            if ok:
+                dir_by_stem = {os.path.splitext(k)[0]: v for k, v in res.get("dir_by_rel", {}).items()}
+                for rr, _, ffs in os.walk(to_win_long_path(wk_d)):
+                    for ff in ffs:
+                        if ff.lower().endswith(".uasset"):
+                            ffp = os.path.join(rr, ff); rel_p = os.path.relpath(ffp, to_win_long_path(wk_d)); rk = os.path.normcase(rel_p); sk = os.path.splitext(rk)[0]
+                            if sk in dir_by_stem:
+                                self._ws_nobase.discard(rk); self._ws_checked.add(rk); self._ws_dir_map[rk] = dir_by_stem[sk]; self._mark_asset_clean(rel_p, ffp)
+                self.app.ui_call(lambda: (self.refresh_assets(), self.app.emit("ws_files_changed"), self._save_ws_ledger(f"差异对比完成 (移植 {res['g02']} 组 / 核对 {res['g01']} 组)：检出 {res['cnt']} 个差异文件")))
+            elif res.get("nobase_rels"):
+                self.app.ui_call(lambda: (self.refresh_assets(), self.app.emit("ws_files_changed")))
+            return ok, msg
+        self.run_bg(f"⚡ [3/4] 正在智能匹配基准并对比 ({uv})...", _wk, self.btn3, "✅ 对比已完成")
+    def on_pack(self):
+        _, _, _, _, repak, retoc = self._detect_tools()
+        use_rt = ("Retoc" in self.cmb_pver.currentText())
+        if (use_rt and not retoc) or (not use_rt and not repak): return self.btn4.flash_error("⚠ 未找到打包工具")
+        if _fast_count_files(src_d := self.dirs["03_打包工作区"]) <= 0: return self.btn4.flash_error("⚠ 03_打包工作区 为空，无法打包")
+        pak_name = self.ent_pak.text().strip() or DEFAULT_PAK
+        if not pak_name.lower().endswith(".pak"): pak_name += ".pak"
+        if not pak_name.endswith("_P.pak"):
+            pak_name = (pak_name[:-6] if pak_name.lower().endswith("_p.pak") else pak_name[:-4]) + "_P.pak"
+            self.ent_pak.setText(pak_name)
+        stem, _ = os.path.splitext(pak_name)
+        dst_pak = os.path.join(out_d := self.dirs["05_成品Pak输出"], f"{stem if pak_name.lower().endswith('.pak') else pak_name}.pak")
+        if os.path.isfile(to_win_long_path(dst_pak)):
+            self.btn4._fb_timer.stop()
+            if not self._arm_confirm("pk", self.btn4, self.btn4._orig_title, self.btn4._orig_title, lambda: (setattr(self.btn4, "_err_active", False), setattr(self.btn4, "_title", self.btn4._orig_title), self.btn4.update(), self._set_hover_link(None))):
+                self.btn4._err_active = True; self.btn4._title = f"⚠ 同名覆盖 ({os.path.basename(dst_pak)})，再次点击确认"; self.btn4.update(); self._set_hover_link("step4"); return
+            self.btn4._err_active = False; self.btn4._title = self.btn4._orig_title; self.btn4.update(); self._sync_card_visuals()
+        pv = m.group(1) if (m := re.search(r"\((V\w+)\)", self.cmb_pver.currentText())) else "V11"
+        mnt = getattr(self, "_mount_point", "../../../FSD/")
+        def _wk():
+            t0 = time.perf_counter(); os.makedirs(to_win_long_path(out_d), exist_ok=True)
+            self.app.ui_call(self._set_pb_smooth, 8)
+            self._ws_io_lock.acquire()
+            stash_d = tempfile.mkdtemp(prefix="tb_bak_stash_"); stashed = []; evt_pk = threading.Event()
+            try:
+                for r, _, fs in os.walk(to_win_long_path(src_d)):
+                    for f in fs:
+                        if f.lower().endswith((".tmp", ".json")) or re.search(r"\.bak\d*$", f, re.I) or f == "工作区状态记录.txt":
+                            sp = os.path.join(r, f); dp = os.path.join(stash_d, os.path.relpath(sp, to_win_long_path(src_d)))
+                            os.makedirs(os.path.dirname(dp), exist_ok=True); shutil.move(sp, dp); stashed.append((dp, sp))
+                self.app.ui_call(self._set_pb_smooth, 18)
+                def _mon_pk():
+                    p_cur = 18.0
+                    while not evt_pk.is_set():
+                        p_cur = min(92.0, p_cur + (92.0 - p_cur) * 0.16)
+                        self.app.ui_call(self._set_pb_smooth, int(p_cur))
+                        evt_pk.wait(0.15)
+                threading.Thread(target=_mon_pk, daemon=True).start()
+                if use_rt:
+                    rc, _, _ = self.app.run_cmd(self._fmt_tool_cmd("工具_retoc", '"{exe}" to-zen --version {rt_ver} "{src}" "{pak}"', exe=safe_short_path(retoc), rt_ver=("UE5_3" if "5.3" in self.cmb_uver.currentText() else "UE5_4"), src=safe_short_path(src_d), pak=safe_short_path(dst_pak)))
+                else:
+                    es_p = [d for d in os.listdir(to_win_long_path(src_d)) if not d.startswith(".")]
+                    single_p = es_p[0] if len(es_p) == 1 else ""
+                    mnt_tail = mnt.strip().rstrip("/\\").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+                    mnt_proj = mnt_tail.lower() if (mnt_tail and mnt_tail not in (".", "..")) else ""
+                    sub_p = os.path.join(src_d, single_p) if single_p else ""
+                    has_ue_sub = bool(sub_p and os.path.isdir(to_win_long_path(sub_p)) and any(os.path.isdir(to_win_long_path(os.path.join(sub_p, k))) for k in ("Content", "Plugins")))
+                    if single_p and mnt_proj and single_p.lower() == mnt_proj and has_ue_sub:
+                        tgt = sub_p; real_mnt = mnt
+                    else:
+                        tgt = src_d; real_mnt = mnt
+                    comp_m = str(get_global_param(self.app, "打包压缩模式", "Zlib") or "Zlib").strip()
+                    self.push_log(f"  📦 打包源目录: {os.path.basename(tgt)} | 挂载点: {real_mnt} | 压缩: {comp_m}")
+                    rc, out_pk, err_pk = self.app.run_cmd(self._fmt_tool_cmd("工具_repak", '"{exe}" pack --version {ver} --compression {comp} --mount-point "{mount}" "{src}" "{pak}"', exe=safe_short_path(repak), ver=pv, comp=comp_m, mount=real_mnt, src=safe_short_path(tgt), pak=safe_short_path(dst_pak)))
+            finally:
+                evt_pk.set()
+                self.app.ui_call(self._set_pb_smooth, 96)
+                for dp, sp in stashed:
+                    if os.path.exists(dp): os.makedirs(os.path.dirname(sp), exist_ok=True); shutil.move(dp, sp)
+                shutil.rmtree(stash_d, ignore_errors=True)
+                self._ws_io_lock.release()
+            if rc == 0 and os.path.isfile(to_win_long_path(dst_pak)):
+                ext_tip = " (+ .ucas/.utoc 三件套)" if use_rt else ""; return True, f"⚡ [4/4] 打包完成 ({time.perf_counter()-t0:.2f}s) ➔ {os.path.basename(dst_pak)}{ext_tip}"
+            return False, f"❌ {translate_tool_error(locals().get('err_pk') or locals().get('out_pk') or '', '打包')}"
+        self.run_bg(f"⚡ [4/4] 正在极速打包 ({pv}) ...", _wk, self.btn4, "✅ 打包已完成")
+    def eventFilter(self, obj, event):
+        if obj in (getattr(self, "btn4", None), getattr(self, "btn_rst", None), getattr(self, "b_clr", None)) and event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
+            obj.click(); return True
+        if obj in (getattr(self, "tree_ws", None), getattr(getattr(self, "tree_ws", None), "viewport", lambda: None)()):
+            et = event.type()
+            if et == QEvent.KeyPress and event.key() == Qt.Key_Delete:
+                self.delete_selected_assets(); return True
+            if et == QEvent.DragEnter and extract_mime_paths(event.mimeData()):
+                event.acceptProposedAction(); return True
+            if et == QEvent.Drop and (ps := extract_mime_paths(event.mimeData())):
+                self.on_drop_card("03_打包工作区", ps); event.acceptProposedAction(); return True
+        return super().eventFilter(obj, event)
+
+    def _selected_ws_rows(self) -> list:
+        rows = sorted({idx.row() for idx in self.tree_ws.selectionModel().selectedRows() if idx.row() in self.asset_map})
+        return rows if rows else ([self.tree_ws.currentRow()] if self.tree_ws.currentRow() in self.asset_map else [])
+
+    def _on_ws_context_menu(self, pos):
+        it = self.tree_ws.itemAt(pos)
+        if it is not None and it.row() not in self._selected_ws_rows(): self.tree_ws.selectRow(it.row())
+        rows, menu = self._selected_ws_rows(), ThemedMenu(self)
+        if rows:
+            tag = f" ({len(rows)} 项)" if len(rows) > 1 else ""
+            self._archive_new_baks(self.dirs["03_打包工作区"]); max_st = max((len(self._list_bak_versions(self.asset_map[r][0])) for r in rows), default=0)
+            from _资产查看器 import probe_asset_has_terms, _term_mode, _TERM_MODE_ALL
+            fp0 = self.asset_map[rows[0]][0]
+            has_t0 = (_term_mode(self.app) == _TERM_MODE_ALL) or probe_asset_has_terms(fp0, parse_ue(self.cmb_pver.currentText()), clean_path(self.ent_usmap.text().strip()), resolve_tool_with_cfg(self.app, "AssetDiff") or resolve_tool_with_cfg(self.app, "UAssetGUI"))
+            a_insp = menu.addAction(f"🔍 查看/修改数值{tag}")
+            a_term = menu.addAction("🏷 查看/编辑词条") if (len(rows) == 1 and has_t0) else None
+            a_ed = menu.addAction(f"✏️ 用 UAssetGUI 打开{tag}")
+            a_df = menu.addAction("📄 打开差异报告")
+            a_lc = menu.addAction("📂 打开所在目录并定位")
+            menu.addSeparator()
+            a_ud = menu.addAction(f"↩️ 撤回上次修改 (剩 {max_st} 步){tag}"); a_ud.setEnabled(max_st > 0)
+            a_rs = menu.addAction(f"🔄 还原为原版{tag}")
+            a_dl = menu.addAction(f"🗑 删除选中资产{tag} (Del)")
+            a_df.setEnabled(any(bool(self.asset_map.get(r, ("", "", ""))[1]) for r in rows))
+            _gp = self.tree_ws.viewport().mapToGlobal(pos); _sh = menu.sizeHint(); _wg = self.window().frameGeometry() if self.window() else self.tree_ws.rect(); _gp.setX(max(_wg.left() + 4, min(_gp.x(), _wg.right() - _sh.width() - 4))); _gp.setY(max(_wg.top() + 4, min(_gp.y(), _wg.bottom() - _sh.height() - 4))); act = menu.exec(_gp)
+            if act == a_ed: self.open_selected_asset(0, force_gui=True)
+            elif a_insp and act == a_insp:
+                for r in rows: self.app.emit("open_uasset_viewer", self.asset_map[r][0], os.path.basename(self.asset_map[r][0]))
+            elif a_term and act == a_term:
+                ap_w = self._ensure_diff_tab()
+                hit_it = next((x for x in getattr(ap_w, "_items", []) if os.path.normcase(clean_path(x.get("ua_fp", ""))) == os.path.normcase(clean_path(fp0))), None)
+                ap_w._open_term_dlg(hit_it or {"ap": self.asset_map[rows[0]][2], "ua_fp": fp0, "_bn": os.path.basename(fp0), "ops": [], "_ws_only": True})
+            elif act == a_df: self.open_selected_diff()
+            elif act == a_lc: self.open_selected_asset(1)
+            elif act == a_ud: self.undo_selected_assets()
+            elif act == a_rs: self.restore_selected_asset()
+            elif act == a_dl: self.delete_selected_assets()
+        else:
+            a_all = menu.addAction("✅ 全选 (Ctrl+A)")
+            a_rf = menu.addAction("🔄 刷新列表")
+            a_dr = menu.addAction("📂 打开 03_打包工作区")
+            _gp = self.tree_ws.viewport().mapToGlobal(pos); _sh = menu.sizeHint(); _wg = self.window().frameGeometry() if self.window() else self.tree_ws.rect(); _gp.setX(max(_wg.left() + 4, min(_gp.x(), _wg.right() - _sh.width() - 4))); _gp.setY(max(_wg.top() + 4, min(_gp.y(), _wg.bottom() - _sh.height() - 4))); act = menu.exec(_gp)
+            if act == a_all: self.tree_ws.selectAll()
+            elif act == a_rf: self.refresh_assets()
+            elif act == a_dr: os.startfile(clean_path(self.dirs["03_打包工作区"]))
+
+    def _on_ws_cell_dbl(self, r: int, col: int):
+        if col == 0 and r in self.asset_map:
+            fp = self.asset_map[r][0]
+            self.app.emit("open_uasset_viewer", fp, os.path.basename(fp))
+            return
+        self.open_selected_asset(col)
+
+    def open_selected_asset(self, col: int = 0, force_gui: bool = False):
+        if not (rows := self._selected_ws_rows()): return
+        if col == 1:
+            subprocess.Popen(["explorer", "/select,", clean_path(self.asset_map[rows[0]][0])]); return
+        uv, _, gui, _, _, _ = self._detect_tools()
+        usm = clean_path(self.ent_usmap.text().strip()) if self.ent_usmap.text().strip() else ""
+        for r in rows:
+            fp, tp, _ = self.asset_map[r]; full_fp = clean_path(fp)
+            if (not force_gui) and col in (0, 2) and full_fp.lower().endswith(".uasset") and os.path.isfile(to_win_long_path(full_fp)):
+                self.app.emit("open_uasset_viewer", full_fp, os.path.basename(full_fp))
+            elif full_fp.lower().endswith(".uasset") and gui and os.path.isfile(to_win_long_path(full_fp)):
+                subprocess.Popen(self._fmt_tool_cmd("工具_UAssetGUI", '"{exe}" "{uasset}" {ue} {usmap}', exe=clean_path(gui), uasset=full_fp, ue=uv, usmap=f'"{usm}"' if (usm and os.path.isfile(to_win_long_path(usm))) else ""), cwd=os.path.dirname(full_fp))
+            elif os.path.isfile(to_win_long_path(full_fp)):
+                os.startfile(full_fp)
+            if col == 2 and tp and os.path.isfile(to_win_long_path(tp)):
+                os.startfile(clean_path(tp))
+
+    def open_selected_diff(self) -> int:
+        opened = 0
+        for r in self._selected_ws_rows():
+            if (tp := self.asset_map[r][1]) and os.path.isfile(to_win_long_path(tp)):
+                os.startfile(clean_path(tp)); opened += 1
+        return opened
+    def undo_selected_assets(self):
+        if not (rows := self._selected_ws_rows()): return
+        undone = 0
+        with self._ws_io_lock:
+            for r in rows:
+                fp, _, rel_p = self.asset_map[r]
+                if (v := self._undo_one_step(fp)) > 0:
+                    undone += 1; self._mark_asset_clean(rel_p, fp); self.push_log(f"↩ 已撤回修改: {os.path.basename(fp)} ➔ 快照 .bak{v}")
+        if undone:
+            self.refresh_assets(); self._save_ws_ledger(f"执行多步撤回: 共 {undone} 组资产"); self.app.beep("ok")
+
+    def restore_selected_asset(self, from_btn: bool = False):
+        if not (rows := self._selected_ws_rows()): return
+        if from_btn and not self._arm_confirm("rst", self.btn_rst, "⚠ 确认还原", "🔄 还原原版"): return
+        if not from_btn and not ask_yes_no_sync("还原确认", f"确定将选中的 {len(rows)} 个资产还原为原版吗？", self): return
+        src_r = self.dirs["01_游戏原文件"]
+        for r in rows:
+            _pj_s = self._active_proj(); fp, _, rel_p = self.asset_map[r]; br, _ = os.path.splitext(rel_p); alt = br[len(_pj_s)+1:] if (_pj_s and br.lower().startswith(_pj_s.lower() + "\\")) else (os.path.join(_pj_s, br) if _pj_s else br)
+            if sb := next((c for c in (br, alt) if any(os.path.isfile(to_win_long_path(os.path.join(src_r, c + e))) for e in (".uasset", ".uexp"))), ""):
+                delete_asset_bundle(fp)
+                copy_asset_bundle(os.path.join(src_r, sb), os.path.splitext(fp)[0], overwrite=True)
+                self._mark_asset_clean(rel_p, fp)
+        self.refresh_assets(); self._save_ws_ledger(f"还原为原版: 共 {len(rows)} 组资产"); self.btn_rst.flash("✅ 已还原", 1100); self.app.beep("ok")
+
+    def delete_selected_assets(self):
+        if not (rows := self._selected_ws_rows()) or not ask_yes_no_sync("删除确认", f"确定从 03_打包工作区 删除选中的 {len(rows)} 组资产吗？", self): return
+        wk_d = self.dirs["03_打包工作区"]
+        for r in rows:
+            delete_asset_bundle(self.asset_map[r][0])
+        for root_dir, _, _ in os.walk(to_win_long_path(wk_d), topdown=False):
+            if os.path.normcase(root_dir) != os.path.normcase(to_win_long_path(wk_d)) and not os.listdir(root_dir):
+                try: os.rmdir(root_dir)
+                except Exception: pass
+        self.refresh()
+
+    def _do_clean_ws(self):
+        if self._dir_watcher.directories(): self._dir_watcher.removePaths(self._dir_watcher.directories())
+        if self._dir_watcher.files(): self._dir_watcher.removePaths(self._dir_watcher.files())
+        self.app.emit("ws_cleaning")
+        self._ws_checked, self._ws_base_mt, self._ws_nobase, self._ws_dir_map, self._ws_logs = set(), {}, set(), {}, []
+        for k in ("02_MOD解包", "03_打包工作区", "04_文件差异对比"):
+            shutil.rmtree(to_win_long_path(self.dirs[k]), ignore_errors=True); os.makedirs(to_win_long_path(self.dirs[k]), exist_ok=True)
+        self.b_clr.flash("✅ 已完成", 1300); self.push_log("✅ 中间工作区已清空", True); self.refresh(); self.app.beep("ok")
+        if hasattr(self.app, "toast"): self.app.toast("✅ 中间工作区已清空", "ok", 2200)
+
+def setup(app):
+    try:
+        from _资产查看器 import bind_viewer_bus
+        bind_viewer_bus(app)
+    except Exception: pass
+    ui = HomeTabUI(app); app.shared["home_diff_owner"] = ui
+    if app.shared.get("home_page") is None: register_home_provider(app, ui, TAG)
+    app.add_tab(ui, META["名称"], META["顺序"])
+    def _cleanup():
+        for attr in ("_pulse_timer", "_tab_pulse_tm", "_fs_debounce", "_clr_timer", "_pb_timer", "_rgb_timer", "_pk_timer"):
+            tm = getattr(ui, attr, None)
+            if tm: tm.stop()
+        if ui._dir_watcher.directories(): ui._dir_watcher.removePaths(ui._dir_watcher.directories())
+        if ui._dir_watcher.files(): ui._dir_watcher.removePaths(ui._dir_watcher.files())
+        if getattr(ui, "_embedded_ap", None) is not None:
+            try:
+                ui._embedded_ap._alive = False
+                ui._embedded_ap.deleteLater()
+            except Exception: pass
+            app.shared.pop("auto_patch_page", None)
+        for _ev, _cb in getattr(ui, "_bus_handlers", []):
+            app.off(_ev, _cb)
+        app.shared.pop("home_diff_owner", None)
+        app.set_busy(False, ""); (app.shared.get("home_page") is ui and app.shared.pop("home_page", None)); ui.deleteLater()
+    app.on_unload(_cleanup)
