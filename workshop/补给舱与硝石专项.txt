@@ -1,0 +1,102 @@
+[信息]
+名称 = 补给舱与硝石专项
+分类 = 后勤与补给
+说明 = 调节呼叫补给硝石消耗、呼叫冷却，以及单格拿取读条秒数与落地砸伤范围
+
+作者令牌 = 56044e56aaff51b429ba
+[扫描]
+自动扫描 = true
+目录 = FSD\Content\WeaponsNTools\SupplyPod
+包含前缀 = itm_supplydrop.uasset, bp_supplypod_ammo.uasset
+默认筛选 = 
+
+[名称映射]
+itm_supplydrop = 补给呼叫器 (硝石消耗与呼叫冷却)
+bp_supplypod_ammo = 补给舱本体 (拿取读条时间与落地砸伤)
+
+[参数]
+补给硝石消耗 = text | 呼叫补给消耗硝石数量 | 
+补给呼叫冷却 = text | 呼叫补给冷却时间秒数 | 
+补给拿取读条 = text | 单格拿取长按时间秒数 | 
+落地砸击伤害 = text | 补给舱落地范围伤害 | 
+落地伤害半径 = text | 补给舱落地伤害半径 | 
+落地秒杀半径 = text | 补给舱落地即死半径 | 
+
+[脚本]
+_ITM_MAP = {"ResourceCost": "补给硝石消耗", "Cooldown": "补给呼叫冷却"}
+_POD_MAP = {"UseDuration": "补给拿取读条", "RadialDamage": "落地砸击伤害", "DamageRadius": "落地伤害半径", "KillRadius": "落地秒杀半径"}
+_LABELS = {"补给硝石消耗": "呼叫补给消耗硝石数量", "补给呼叫冷却": "呼叫补给冷却时间秒数", "补给拿取读条": "单格拿取长按时间秒数", "落地砸击伤害": "补给舱落地范围伤害", "落地伤害半径": "补给舱落地伤害半径", "落地秒杀半径": "补给舱落地即死半径"}
+
+def _fmt_v(v):
+    fv = float(v)
+    return str(int(round(fv))) if fv.is_integer() else f"{round(fv, 4):g}"
+
+def _read_props(nd, prop_to_pk, out_vals):
+    if isinstance(nd, dict):
+        nm = nd.get("Name")
+        if nm in prop_to_pk and "Value" in nd and isinstance(nd["Value"], (int, float)) and not isinstance(nd["Value"], bool):
+            out_vals.setdefault(prop_to_pk[nm], float(nd["Value"]))
+        for k, v in nd.items():
+            if k != "Name": _read_props(v, prop_to_pk, out_vals)
+    elif isinstance(nd, list):
+        for it in nd: _read_props(it, prop_to_pk, out_vals)
+
+def preview(api):
+    bn_l = api.filename.lower()
+    mp = _ITM_MAP if "itm_supplydrop" in bn_l else (_POD_MAP if "bp_supplypod_ammo" in bn_l else {})
+    if not mp: return set(), {}, []
+    vals, logs = {}, []
+    _read_props(api.json, mp, vals)
+    rev_mp = {v: k for k, v in mp.items()}
+    for pk in ("补给硝石消耗", "补给呼叫冷却", "补给拿取读条", "落地砸击伤害", "落地伤害半径", "落地秒杀半径"):
+        if pk in mp.values():
+            ov_s = _fmt_v(vals[pk]) if pk in vals else "未显式存储"
+            api.set_placeholder(pk, f"原版: {ov_s}")
+            logs.append(f"• {_LABELS[pk]} ({rev_mp[pk]}) = {ov_s}")
+    return set(mp.values()), {k: _fmt_v(v) for k, v in vals.items()}, logs
+
+def run(api):
+    ok = 0
+    for idx, (rel_p, src_fp) in enumerate(api.targets, 1):
+        bn = os.path.basename(src_fp); bn_l = bn.lower()
+        mp = _ITM_MAP if "itm_supplydrop" in bn_l else (_POD_MAP if "bp_supplypod_ammo" in bn_l else None)
+        if not mp: continue
+        jd = api.load_json(src_fp)
+        if not isinstance(jd, dict): api.log(f"  ❌ 解析失败: {bn}"); continue
+        orig_vals = {}; _read_props(jd, mp, orig_vals)
+        target_dict, del_props = {}, set()
+        for prop_n, pk in mp.items():
+            raw_s = str(api.params.get(pk, "")).strip()
+            if raw_s == "":
+                if pk in orig_vals: target_dict[prop_n] = round(orig_vals[pk], 4)
+                else: del_props.add(prop_n)
+            else:
+                try: target_dict[prop_n] = round(float(raw_s), 4)
+                except ValueError: api.log(f"  ⚠ 跳过非法数值 [{_LABELS[pk]}]: {raw_s}")
+        ops, hit = [], set()
+        def _walk(nd, exp_nm):
+            if isinstance(nd, dict):
+                nm = nd.get("Name")
+                if nm in del_props:
+                    ops.append({"kind": "scalar", "row_idx": -1, "prop": nm, "cur_val": "", "new_val": "<新版已删除>", "obj_name": exp_nm}); hit.add(nm)
+                elif nm in target_dict and "Value" in nd and isinstance(nd["Value"], (int, float)) and not isinstance(nd["Value"], bool):
+                    nv = int(round(target_dict[nm])) if "IntProperty" in str(nd.get("$type", "")) else target_dict[nm]
+                    if abs(float(nv) - float(nd["Value"])) >= 1e-5:
+                        ops.append({"kind": "scalar", "row_idx": -1, "prop": nm, "cur_val": _fmt_v(nd["Value"]), "new_val": _fmt_v(nv), "obj_name": exp_nm})
+                    hit.add(nm)
+                for k, v in nd.items():
+                    if k != "Name": _walk(v, exp_nm)
+            elif isinstance(nd, list):
+                for it in nd: _walk(it, exp_nm)
+        exps = jd.get("Exports") or []
+        for exp in exps: _walk(exp.get("Data", []), str(exp.get("ObjectName", "")).strip())
+        cdo_nm = str(next((e for e in exps if str(e.get("ObjectName", "")).startswith("Default__")), exps[0] if exps else {}).get("ObjectName", "")).strip()
+        for prop_n, val_f in target_dict.items():
+            if prop_n not in hit:
+                raw_nd = {"$type": "UAssetAPI.PropertyTypes.Objects.FloatPropertyData, UAssetAPI", "Name": prop_n, "ArrayIndex": 0, "IsZero": False, "PropertyTagFlags": "None", "PropertyTypeName": None, "PropertyGuid": None, "Value": val_f}
+                ops.append({"kind": "special", "sp_action": "ADD_PROP", "row_idx": -1, "prop": prop_n, "new_val": _fmt_v(val_f), "raw_new": raw_nd, "obj_name": cdo_nm})
+        if not ops: api.log(f"  ⚠ 跳过 {bn}: 所有参数均与原版一致，无需写入"); continue
+        if api.patch_file(rel_p, src_fp, ops, tier=1, obj_name=cdo_nm):
+            ok += 1; api.log(f"  ✅ 已写入 {bn}（修改 {len(ops)} 项）")
+        api.progress(int(idx * 100 / max(1, len(api.targets))))
+    return ok
