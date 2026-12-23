@@ -188,3 +188,132 @@ def run(api):
             ok += 1; api.log(f"  ✅ 已写入 {bn}（修改 {len(ops)} 项）")
         api.progress(int(idx * 100 / max(1, len(api.targets))))
     return ok
+[信息]
+名称 = 工程师步哨炮台专项
+分类 = 职业与装备
+说明 = 调节工程师步哨台的部署炮台数量(几座炮台)、备弹/补给、伤害/射速/射程及建造装填
+[扫描]
+目录 = FSD\Content\WeaponsNTools\SentryGun\SentryGun_Engineer, FSD\Content\WeaponsNTools\SentryGun
+包含前缀 = WPN_RecallableSentryGun.uasset,BP_SentryGun_Redeployable.uasset,UPG_EFFECT_SentryGun_ExtraSentry,PRJ_SentryOvercharge_Projectile
+排除前缀 = SK_, M_, MI_, T_
+排除关键词 = _C, Anim, Mesh, _Heavy
+包含特征 = 
+默认筛选 = 
+自动扫描 = true
+
+[名称映射]
+wpn_recallablesentrygun = 手持炮台召回器 (总备弹/补给/放置间距)
+bp_sentrygun_redeployable = 标准可部署步哨炮台 (MK1/MK2通用)
+upg_effect_sentrygun_extrasentry = 双子系统 增加几座炮台
+prj_sentryovercharge_projectile = 炮台超载等离子炮弹
+
+[参数]
+sentry_cnt = text | 同时部署炮台数量 (几座炮台) | 
+total_ammo = text | 随身携带炮台总备弹 | 
+supply_ammo = text | 补给舱单次恢复炮台弹药 | 
+place_dist = text | 炮台最大放置距离 | 
+min_gap = text | 双炮台最小间距 | 
+turret_dmg = text | 炮台单发子弹伤害 | 
+v_spread = text | 射击垂直散布角度 | 
+h_spread = text | 射击水平散布角度 | 
+shot_cd = text | 炮台射击冷却秒数 | 
+burst_cnt = text | 单轮连发射击发数 | 
+burst_cd = text | 连发轮次冷却秒数 | 
+scan_range = text | 炮台索敌射程半径 | 
+arc_range = text | 双炮台电弧光束最大连接距离 | 
+rot_speed = text | 炮塔转向追踪速度 | 
+scan_angle = text | 待机警戒扫描角度 | 
+clip_ammo = text | 单座炮台弹匣容量 | 
+build_time = text | 敲击建造所需秒数 | 
+dismantle_time = text | 回收拆解所需秒数 | 
+reload_rate = text | 每秒装填弹药速度 | 
+use_radius = text | 装弹与回收交互判定半径 | 
+spec_cost = text | 超载特殊攻击单次消耗弹药 | 
+ff_mod = text | 炮台友军误伤倍率 | 
+upg_amount = text | 额外增加炮台数量 (原版1, 填3=共4座) | 
+prj_speed = text | 超载炮弹飞行初速与极速 | 
+
+[脚本]
+_SPEC = [
+    ("sentry_cnt", ["MaxSentryCount", "SentryCount", "MaxDeployedSentries"], "同时部署炮台数量", "wpn_recallablesentrygun", "", True),
+    ("total_ammo", ["MaxAmmo"], "随身携带炮台总备弹", "wpn_recallablesentrygun", "", True),
+    ("supply_ammo", ["SupplyPodAmmo"], "补给舱单次恢复炮台弹药", "wpn_recallablesentrygun", "", True),
+    ("place_dist", ["PlacementDistance"], "炮台最大放置距离", "wpn_recallablesentrygun", "", False),
+    ("min_gap", ["MinDistanceBetweenSentries"], "双炮台最小间距", "wpn_recallablesentrygun", "", False),
+    ("turret_dmg", ["Damage"], "炮台单发子弹伤害", "bp_sentrygun_", "", False),
+    ("v_spread", ["MaxVerticalSpread"], "射击垂直散布角度", "bp_sentrygun_", "", False),
+    ("h_spread", ["MaxHorizontalSpread"], "射击水平散布角度", "bp_sentrygun_", "", False),
+    ("shot_cd", ["ShotCoolDown"], "炮台射击冷却秒数", "bp_sentrygun_", "", False),
+    ("burst_cnt", ["BurstCount"], "单轮连发射击发数", "bp_sentrygun_", "", True),
+    ("burst_cd", ["BurstShotCoolDown"], "连发轮次冷却秒数", "bp_sentrygun_", "", False),
+    ("scan_range", ["AquisitionRange"], "炮台索敌射程半径", "bp_sentrygun_", "", False),
+    ("arc_range", ["PlasmaLineMaxRange"], "双炮台电弧光束最大连接距离", "bp_sentrygun_", "", False),
+    ("rot_speed", ["RotationSpeed"], "炮塔转向追踪速度", "bp_sentrygun_", "", False),
+    ("scan_angle", ["IdleScanAngle"], "待机警戒扫描角度", "bp_sentrygun_", "", False),
+    ("clip_ammo", ["MaxAmmoCount"], "单座炮台弹匣容量", "bp_sentrygun_", "", True),
+    ("build_time", ["UseDuration"], "敲击建造所需秒数", "bp_sentrygun_", "", False),
+    ("dismantle_time", ["DismantleDuration"], "回收拆解所需秒数", "bp_sentrygun_", "", False),
+    ("reload_rate", ["AmmoPerSec"], "每秒装填弹药速度", "bp_sentrygun_", "", False),
+    ("use_radius", ["SphereRadius"], "装弹与回收交互判定半径", "bp_sentrygun_", "UseSphere", False),
+    ("spec_cost", ["SpecialAttackAmmoCost"], "超载特殊攻击单次消耗弹药", "bp_sentrygun_", "", True),
+    ("ff_mod", ["FriendlyFireModifier"], "炮台友军误伤倍率", "bp_sentrygun_", "", False),
+    ("upg_amount", ["Amount"], "加点芯片数值", "upg_", "", False),
+    ("prj_speed", ["InitialSpeed", "MaxSpeed"], "超载炮弹飞行初速与极速", "prj_sentryovercharge_projectile", "", False),
+]
+def _fmt_v(v, is_int=False):
+    return str(int(round(v))) if is_int else f"{round(float(v), 4):g}"
+
+def _find_props(jd, bn_l):
+    found = {}
+    for ei, ex in enumerate(jd.get("Exports") or [], 1):
+        obj_nm = str(ex.get("ObjectName", "")).strip()
+        def _walk(o):
+            if isinstance(o, dict):
+                nm = o.get("Name")
+                if nm and isinstance(o.get("Value"), (int, float)) and not isinstance(o["Value"], bool):
+                    if "upg_sentrygun_a_extrasentry" in bn_l and nm not in ("CreditCost", "ResourceCost", "Cost", "Tier", "Index", "SavegameID", "SaveGameID"):
+                        found.setdefault("upg_amount", []).append((ei, obj_nm, nm, o["Value"]))
+                    for pk, prop_list, _, file_pfx, obj_hint, _ in _SPEC:
+                        if file_pfx and file_pfx not in bn_l: continue
+                        if obj_hint and obj_hint.lower() not in obj_nm.lower(): continue
+                        if nm in prop_list:
+                            found.setdefault(pk, []).append((ei, obj_nm, nm, o["Value"]))
+                for k, v in o.items():
+                    if k != "Name": _walk(v)
+            elif isinstance(o, list):
+                for x in o: _walk(x)
+        _walk(ex.get("Data") or [])
+    return found
+
+def preview(api):
+    bn_l = api.filename.lower()
+    found = _find_props(api.json, bn_l)
+    act_k, det, hits = set(), {}, []
+    for pk, _, cn_lbl, _, _, is_int in _SPEC:
+        if pk in found:
+            _, _, prop_nm, orig_v = found[pk][0]
+            vs = _fmt_v(orig_v, is_int)
+            act_k.add(pk); det[pk] = vs
+            api.set_placeholder(pk, f"原版: {vs}")
+            hits.append(f"• {cn_lbl} ({prop_nm}) = {vs}")
+    return act_k, det, hits
+
+def run(api):
+    ok_cnt = 0
+    for idx, (rel_p, src_fp) in enumerate(api.targets, 1):
+        bn = os.path.basename(src_fp); jd = api.load_json(src_fp)
+        if not isinstance(jd, dict): continue
+        found, by_exp = _find_props(jd, bn.lower()), {}
+        for pk, _, cn_lbl, _, _, is_int in _SPEC:
+            if pk not in found: continue
+            raw_v = str(api.params.get(pk, "")).strip()
+            for ei, obj_nm, prop_nm, orig_v in found[pk]:
+                try: nv = orig_v if not raw_v else (int(round(float(raw_v))) if is_int else round(float(raw_v), 4))
+                except ValueError: api.log(f"  ⚠ 跳过非法数值 [{cn_lbl}]: {raw_v}"); continue
+                if abs(float(nv) - float(orig_v)) < 1e-5: continue
+                by_exp.setdefault((ei, obj_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": _fmt_v(orig_v, is_int), "new_val": _fmt_v(nv, is_int), "obj_name": obj_nm})
+        if not by_exp: api.log(f"  ⚠ 跳过 {bn}: 所有参数均与原版一致，无需写入"); continue
+        if all(api.patch_file(rel_p, src_fp, ops, tier=1, exp_idx=ei, obj_name=obj_nm) for (ei, obj_nm), ops in by_exp.items()):
+            ok_cnt += 1; api.log(f"  ✅ 已写入 {bn}（修改 {sum(len(v) for v in by_exp.values())} 项）")
+        api.progress(int(idx * 100 / max(1, len(api.targets))))
+    return ok_cnt
