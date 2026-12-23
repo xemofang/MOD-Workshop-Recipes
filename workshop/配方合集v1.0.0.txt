@@ -87,7 +87,7 @@ def run(api):
         if ops and api.patch_file(rel_p, src_fp, ops, tier=1): ok += 1
         elif not ops: api.log(f"  ⚠ 跳过 {bn}: 未匹配到目标属性")
     return ok
-    [信息]
+[信息]
 名称 = 补给舱与硝石专项
 分类 = 后勤与补给
 说明 = 调节呼叫补给硝石消耗、呼叫冷却，以及单格拿取读条秒数与落地砸伤范围
