@@ -512,3 +512,12 @@ wpn_lockonrifle        =
 wpn_grenadelauncher    = 
 wpn_linecutter         = 
 wpn_heavyparticlecannon= 
+wpn_combatshotgun = Auto Shotgun (Primary)
+wpn_lockonrifle    = Smart Rifle (Primary)
+说明 = \u8c03\u8282\u5de5\u7a0b\u5e08...
+wpn_combatshotgun = b64:4oCc55aj54yq4oCdMjEwIOiHquWKqOmcsOW8ueaeqiAo5bel56iL5biI5Li75q2m5ZmoKQ==
+wpn_smg_onehand = b64:4oCc55m+5LiH4oCd5LyP54m55b6u5Z6L5Yay6ZSL5p6qICjlt6XnqIvluIjkuLvmrablmagp
+wpn_lockonrifle = b64:TE9LLTEg5pm66IO95q2l5p6qICjlt6XnqIvluIjkuLvmrablmagp
+wpn_grenadelauncher = b64:5rex5qC4IDQwTU0g5L6/5pC65byP5qa05by55Y+R5bCE5ZmoICjlt6XnqIvluIjlia/mrablmagp
+wpn_linecutter = b64:562J56a75a2Q5YiH5Ymy5ZmoICjlt6XnqIvluIjlia/mrablmagp
+wpn_heavyparticlecannon = b64:5b+D55+z6IGa6IO954KuICjlt6XnqIvluIjlia/mrablmagp
