@@ -506,3 +506,9 @@ def run(api):
             ok_cnt += 1; api.log(f"  ✅  {bn} {sum(len(v) for v in by_exp.values())} ")
         api.progress(int(idx * 100 / max(1, len(api.targets))))
     return ok_cnt
+wpn_combatshotgun      = "疣猪"210 自动霰弹枪 (工程师主武器)
+wpn_smg_onehand        = "百万"伏特微型冲锋枪 (工程师主武器)
+wpn_lockonrifle        = LOK-1 智能步枪 (工程师主武器)
+wpn_grenadelauncher    = 深核 40MM 便携式榴弹发射器 (工程师副武器)
+wpn_linecutter         = 等离子切割器 (工程师副武器)
+wpn_heavyparticlecannon= 心石聚能炮 (工程师副武器)
