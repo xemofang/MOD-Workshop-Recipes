@@ -1,523 +1,508 @@
 [信息]
 名称 = 被动技能栏位上限修改
-分类 = 角色与特长
-说明 = 修改被动技能栏位总格数和尺寸
+b64:5YiG57G7ID0g6KeS6Imy5LiO54m56ZW/
+b64:6K+05piOID0g5L+u5pS56KKr5Yqo5oqA6IO95qCP5L2N5oC75qC85pWw5ZKM5bC65a+4
 
 [扫描]
-自动扫描 = true
-目录 = 
-包含前缀 = PERK_PerkSlots_Passive,ITM_LoadOut_PerksEquip_Slot
-排除前缀 = 
-排除关键词 = 
-包含特征 = 
-默认筛选 = 
+b64:6Ieq5Yqo5omr5o+PID0gdHJ1ZQ==
+b64:55uu5b2VID0g
+b64:5YyF5ZCr5YmN57yAID0gUEVSS19QZXJrU2xvdHNfUGFzc2l2ZSxJVE1fTG9hZE91dF9QZXJrc0VxdWlwX1Nsb3Q=
+b64:5o6S6Zmk5YmN57yAID0g
+b64:5o6S6Zmk5YWz6ZSu6K+NID0g
+b64:5YyF5ZCr54m55b6BID0g
+b64:6buY6K6k562b6YCJID0g
 
 [名称映射]
-perk_perkslots_passive = 被动技能槽位上限控制 (原版默认最多3槽)
-itm_loadout_perksequip_slot = 单个特长技能槽UI尺寸 (外框缩放防溢出)
+b64:cGVya19wZXJrc2xvdHNfcGFzc2l2ZSA9IOiiq+WKqOaKgOiDveanveS9jeS4iumZkOaOp+WItiAo5Y6f54mI6buY6K6k5pyA5aSaM+anvSk=
+b64:aXRtX2xvYWRvdXRfcGVya3NlcXVpcF9zbG90ID0g5Y2V5Liq54m56ZW/5oqA6IO95qe9VUnlsLrlr7ggKOWkluahhue8qeaUvumYsua6ouWHuik=
 
 [参数]
-passive_slot_count = text | 被动技能栏位总格数 (1级=2/满级=3，修改后1~2级均生效) | 6
-slot_outer_size = text | 单个技能槽外框尺寸 (原版45，推荐15) | 15
+b64:cGFzc2l2ZV9zbG90X2NvdW50ID0gdGV4dCB8IOiiq+WKqOaKgOiDveagj+S9jeaAu+agvOaVsCAoMee6pz0yL+a7oee6pz0z77yM5L+u5pS55ZCOMX4y57qn5Z2H55Sf5pWIKSB8IDY=
+b64:c2xvdF9vdXRlcl9zaXplID0gdGV4dCB8IOWNleS4quaKgOiDveanveWkluahhuWwuuWvuCAo5Y6f54mINDXvvIzmjqjojZAxNSkgfCAxNQ==
 
 [脚本]
-_LABELS = {
-    "passive_slot_count": "被动技能栏位总格数 (1级=2/满级=3)",
-    "slot_outer_size": "单个技能槽外框尺寸"
-}
+b64:X0xBQkVMUyA9IHs=
+b64:ICAgICJwYXNzaXZlX3Nsb3RfY291bnQiOiAi6KKr5Yqo5oqA6IO95qCP5L2N5oC75qC85pWwICgx57qnPTIv5ruh57qnPTMpIiw=
+b64:ICAgICJzbG90X291dGVyX3NpemUiOiAi5Y2V5Liq5oqA6IO95qe95aSW5qGG5bC65a+4Ig==
+b64:fQ==
 
-def _fmt_num(v):
-    fv = float(v)
-    return str(int(fv)) if fv.is_integer() else f"{fv:.4f}".rstrip("0").rstrip(".")
+b64:ZGVmIF9mbXRfbnVtKHYpOg==
+b64:ICAgIGZ2ID0gZmxvYXQodik=
+b64:ICAgIHJldHVybiBzdHIoaW50KGZ2KSkgaWYgZnYuaXNfaW50ZWdlcigpIGVsc2UgZiJ7ZnY6LjRmfSIucnN0cmlwKCIwIikucnN0cmlwKCIuIik=
 
-def _scan_props(nd, target_names, on_hit):
-    if isinstance(nd, dict):
-        nm = nd.get("Name")
-        if nm in target_names and "Value" in nd:
-            on_hit(nm, nd["Value"], str(nd.get("$type", "")))
-        for k, v in nd.items():
-            if k != "Name": _scan_props(v, target_names, on_hit)
-    elif isinstance(nd, list):
-        for it in nd: _scan_props(it, target_names, on_hit)
+b64:ZGVmIF9zY2FuX3Byb3BzKG5kLCB0YXJnZXRfbmFtZXMsIG9uX2hpdCk6
+b64:ICAgIGlmIGlzaW5zdGFuY2UobmQsIGRpY3QpOg==
+b64:ICAgICAgICBubSA9IG5kLmdldCgiTmFtZSIp
+b64:ICAgICAgICBpZiBubSBpbiB0YXJnZXRfbmFtZXMgYW5kICJWYWx1ZSIgaW4gbmQ6
+b64:ICAgICAgICAgICAgb25faGl0KG5tLCBuZFsiVmFsdWUiXSwgc3RyKG5kLmdldCgiJHR5cGUiLCAiIikpKQ==
+b64:ICAgICAgICBmb3IgaywgdiBpbiBuZC5pdGVtcygpOg==
+b64:ICAgICAgICAgICAgaWYgayAhPSAiTmFtZSI6IF9zY2FuX3Byb3BzKHYsIHRhcmdldF9uYW1lcywgb25faGl0KQ==
+b64:ICAgIGVsaWYgaXNpbnN0YW5jZShuZCwgbGlzdCk6
+b64:ICAgICAgICBmb3IgaXQgaW4gbmQ6IF9zY2FuX3Byb3BzKGl0LCB0YXJnZXRfbmFtZXMsIG9uX2hpdCk=
 
-def preview(api):
-    is_slot = "perk_perkslots_passive" in api.filename.lower()
-    pk = "passive_slot_count" if is_slot else "slot_outer_size"
-    t_names = {"Value"} if is_slot else {"Dimension", "WidthOverride", "HeightOverride"}
-    vals, logs = {}, []
-    def _hit(nm, v, _tp):
-        if isinstance(v, (int, float)) and not isinstance(v, bool) and pk not in vals:
-            vals[pk] = float(v); logs.append(f"• {_LABELS[pk]} ({nm}) = {_fmt_num(v)}")
-        elif isinstance(v, list):
-            for sub in v:
-                if isinstance(sub, dict) and sub.get("Name") in ("X", "Y") and isinstance(sub.get("Value"), (int, float)) and pk not in vals:
-                    vals[pk] = float(sub["Value"]); logs.append(f"• {_LABELS[pk]} ({nm}.{sub['Name']}) = {_fmt_num(sub['Value'])}")
-    _scan_props(api.json, t_names, _hit)
-    ov_s = _fmt_num(vals[pk]) if pk in vals else "未显式存储"
-    api.set_placeholder(pk, f"原版: {ov_s}")
-    return {pk}, {k: _fmt_num(v) for k, v in vals.items()}, logs
+b64:ZGVmIHByZXZpZXcoYXBpKTo=
+b64:ICAgIGlzX3Nsb3QgPSAicGVya19wZXJrc2xvdHNfcGFzc2l2ZSIgaW4gYXBpLmZpbGVuYW1lLmxvd2VyKCk=
+b64:ICAgIHBrID0gInBhc3NpdmVfc2xvdF9jb3VudCIgaWYgaXNfc2xvdCBlbHNlICJzbG90X291dGVyX3NpemUi
+b64:ICAgIHRfbmFtZXMgPSB7IlZhbHVlIn0gaWYgaXNfc2xvdCBlbHNlIHsiRGltZW5zaW9uIiwgIldpZHRoT3ZlcnJpZGUiLCAiSGVpZ2h0T3ZlcnJpZGUifQ==
+b64:ICAgIHZhbHMsIGxvZ3MgPSB7fSwgW10=
+b64:ICAgIGRlZiBfaGl0KG5tLCB2LCBfdHApOg==
+b64:ICAgICAgICBpZiBpc2luc3RhbmNlKHYsIChpbnQsIGZsb2F0KSkgYW5kIG5vdCBpc2luc3RhbmNlKHYsIGJvb2wpIGFuZCBwayBub3QgaW4gdmFsczo=
+b64:ICAgICAgICAgICAgdmFsc1twa10gPSBmbG9hdCh2KTsgbG9ncy5hcHBlbmQoZiLigKIge19MQUJFTFNbcGtdfSAoe25tfSkgPSB7X2ZtdF9udW0odil9Iik=
+b64:ICAgICAgICBlbGlmIGlzaW5zdGFuY2UodiwgbGlzdCk6
+b64:ICAgICAgICAgICAgZm9yIHN1YiBpbiB2Og==
+b64:ICAgICAgICAgICAgICAgIGlmIGlzaW5zdGFuY2Uoc3ViLCBkaWN0KSBhbmQgc3ViLmdldCgiTmFtZSIpIGluICgiWCIsICJZIikgYW5kIGlzaW5zdGFuY2Uoc3ViLmdldCgiVmFsdWUiKSwgKGludCwgZmxvYXQpKSBhbmQgcGsgbm90IGluIHZhbHM6
+b64:ICAgICAgICAgICAgICAgICAgICB2YWxzW3BrXSA9IGZsb2F0KHN1YlsiVmFsdWUiXSk7IGxvZ3MuYXBwZW5kKGYi4oCiIHtfTEFCRUxTW3BrXX0gKHtubX0ue3N1YlsnTmFtZSddfSkgPSB7X2ZtdF9udW0oc3ViWydWYWx1ZSddKX0iKQ==
+b64:ICAgIF9zY2FuX3Byb3BzKGFwaS5qc29uLCB0X25hbWVzLCBfaGl0KQ==
+b64:ICAgIG92X3MgPSBfZm10X251bSh2YWxzW3BrXSkgaWYgcGsgaW4gdmFscyBlbHNlICLmnKrmmL7lvI/lrZjlgqgi
+b64:ICAgIGFwaS5zZXRfcGxhY2Vob2xkZXIocGssIGYi5Y6f54mIOiB7b3Zfc30iKQ==
+b64:ICAgIHJldHVybiB7cGt9LCB7azogX2ZtdF9udW0odikgZm9yIGssIHYgaW4gdmFscy5pdGVtcygpfSwgbG9ncw==
 
-def run(api):
-    ok = 0
-    for rel_p, src_fp in api.targets:
-        bn = os.path.basename(src_fp); is_slot = "perk_perkslots_passive" in bn.lower()
-        pk = "passive_slot_count" if is_slot else "slot_outer_size"
-        raw_s = str(api.params.get(pk, "")).strip()
-        user_val = None
-        if raw_s != "":
-            try: user_val = round(float(raw_s), 4)
-            except ValueError: api.log(f"  ⚠ 参数【{pk}】输入非数字({raw_s})，已跳过 {bn}"); continue
-        jd = api.load_json(src_fp)
-        if not isinstance(jd, dict): api.log(f"  ❌ 解析失败: {bn}"); continue
-        ops, t_names = [], ({"Value"} if is_slot else {"Dimension", "WidthOverride", "HeightOverride"})
-        for exp in jd.get("Exports", []):
-            exp_nm = str(exp.get("ObjectName", "")).strip()
-            def _hit(nm, v, tp, en=exp_nm):
-                if isinstance(v, (int, float)) and not isinstance(v, bool):
-                    dst_v = float(v) if user_val is None else user_val
-                    nv = int(round(dst_v)) if "IntProperty" in tp else dst_v
-                    ops.append({"kind": "scalar", "row_idx": -1, "prop": nm, "cur_val": str(v), "new_val": str(nv), "obj_name": en})
-                elif isinstance(v, list):
-                    for sub in v:
-                        if isinstance(sub, dict) and sub.get("Name") in ("X", "Y") and isinstance(sub.get("Value"), (int, float)):
-                            dst_v = float(sub["Value"]) if user_val is None else user_val
-                            nv = int(round(dst_v)) if "IntProperty" in str(sub.get("$type", "")) else dst_v
-                            ops.append({"kind": "scalar", "row_idx": -1, "prop": sub["Name"], "cur_val": str(sub["Value"]), "new_val": str(nv), "obj_name": en})
-            _scan_props(exp.get("Data", []), t_names, _hit)
-        if ops and api.patch_file(rel_p, src_fp, ops, tier=1): ok += 1
-        elif not ops: api.log(f"  ⚠ 跳过 {bn}: 未匹配到目标属性")
-    return ok
+b64:ZGVmIHJ1bihhcGkpOg==
+b64:ICAgIG9rID0gMA==
+b64:ICAgIGZvciByZWxfcCwgc3JjX2ZwIGluIGFwaS50YXJnZXRzOg==
+b64:ICAgICAgICBibiA9IG9zLnBhdGguYmFzZW5hbWUoc3JjX2ZwKTsgaXNfc2xvdCA9ICJwZXJrX3BlcmtzbG90c19wYXNzaXZlIiBpbiBibi5sb3dlcigp
+b64:ICAgICAgICBwayA9ICJwYXNzaXZlX3Nsb3RfY291bnQiIGlmIGlzX3Nsb3QgZWxzZSAic2xvdF9vdXRlcl9zaXplIg==
+b64:ICAgICAgICByYXdfcyA9IHN0cihhcGkucGFyYW1zLmdldChwaywgIiIpKS5zdHJpcCgp
+b64:ICAgICAgICB1c2VyX3ZhbCA9IE5vbmU=
+b64:ICAgICAgICBpZiByYXdfcyAhPSAiIjo=
+b64:ICAgICAgICAgICAgdHJ5OiB1c2VyX3ZhbCA9IHJvdW5kKGZsb2F0KHJhd19zKSwgNCk=
+b64:ICAgICAgICAgICAgZXhjZXB0IFZhbHVlRXJyb3I6IGFwaS5sb2coZiIgIOKaoCDlj4LmlbDjgJB7cGt944CR6L6T5YWl6Z2e5pWw5a2XKHtyYXdfc30p77yM5bey6Lez6L+HIHtibn0iKTsgY29udGludWU=
+b64:ICAgICAgICBqZCA9IGFwaS5sb2FkX2pzb24oc3JjX2ZwKQ==
+b64:ICAgICAgICBpZiBub3QgaXNpbnN0YW5jZShqZCwgZGljdCk6IGFwaS5sb2coZiIgIOKdjCDop6PmnpDlpLHotKU6IHtibn0iKTsgY29udGludWU=
+b64:ICAgICAgICBvcHMsIHRfbmFtZXMgPSBbXSwgKHsiVmFsdWUifSBpZiBpc19zbG90IGVsc2UgeyJEaW1lbnNpb24iLCAiV2lkdGhPdmVycmlkZSIsICJIZWlnaHRPdmVycmlkZSJ9KQ==
+b64:ICAgICAgICBmb3IgZXhwIGluIGpkLmdldCgiRXhwb3J0cyIsIFtdKTo=
+b64:ICAgICAgICAgICAgZXhwX25tID0gc3RyKGV4cC5nZXQoIk9iamVjdE5hbWUiLCAiIikpLnN0cmlwKCk=
+b64:ICAgICAgICAgICAgZGVmIF9oaXQobm0sIHYsIHRwLCBlbj1leHBfbm0pOg==
+b64:ICAgICAgICAgICAgICAgIGlmIGlzaW5zdGFuY2UodiwgKGludCwgZmxvYXQpKSBhbmQgbm90IGlzaW5zdGFuY2UodiwgYm9vbCk6
+b64:ICAgICAgICAgICAgICAgICAgICBkc3RfdiA9IGZsb2F0KHYpIGlmIHVzZXJfdmFsIGlzIE5vbmUgZWxzZSB1c2VyX3ZhbA==
+b64:ICAgICAgICAgICAgICAgICAgICBudiA9IGludChyb3VuZChkc3RfdikpIGlmICJJbnRQcm9wZXJ0eSIgaW4gdHAgZWxzZSBkc3Rfdg==
+b64:ICAgICAgICAgICAgICAgICAgICBvcHMuYXBwZW5kKHsia2luZCI6ICJzY2FsYXIiLCAicm93X2lkeCI6IC0xLCAicHJvcCI6IG5tLCAiY3VyX3ZhbCI6IHN0cih2KSwgIm5ld192YWwiOiBzdHIobnYpLCAib2JqX25hbWUiOiBlbn0p
+b64:ICAgICAgICAgICAgICAgIGVsaWYgaXNpbnN0YW5jZSh2LCBsaXN0KTo=
+b64:ICAgICAgICAgICAgICAgICAgICBmb3Igc3ViIGluIHY6
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgaWYgaXNpbnN0YW5jZShzdWIsIGRpY3QpIGFuZCBzdWIuZ2V0KCJOYW1lIikgaW4gKCJYIiwgIlkiKSBhbmQgaXNpbnN0YW5jZShzdWIuZ2V0KCJWYWx1ZSIpLCAoaW50LCBmbG9hdCkpOg==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgICAgIGRzdF92ID0gZmxvYXQoc3ViWyJWYWx1ZSJdKSBpZiB1c2VyX3ZhbCBpcyBOb25lIGVsc2UgdXNlcl92YWw=
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgICAgIG52ID0gaW50KHJvdW5kKGRzdF92KSkgaWYgIkludFByb3BlcnR5IiBpbiBzdHIoc3ViLmdldCgiJHR5cGUiLCAiIikpIGVsc2UgZHN0X3Y=
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgICAgIG9wcy5hcHBlbmQoeyJraW5kIjogInNjYWxhciIsICJyb3dfaWR4IjogLTEsICJwcm9wIjogc3ViWyJOYW1lIl0sICJjdXJfdmFsIjogc3RyKHN1YlsiVmFsdWUiXSksICJuZXdfdmFsIjogc3RyKG52KSwgIm9ial9uYW1lIjogZW59KQ==
+b64:ICAgICAgICAgICAgX3NjYW5fcHJvcHMoZXhwLmdldCgiRGF0YSIsIFtdKSwgdF9uYW1lcywgX2hpdCk=
+b64:ICAgICAgICBpZiBvcHMgYW5kIGFwaS5wYXRjaF9maWxlKHJlbF9wLCBzcmNfZnAsIG9wcywgdGllcj0xKTogb2sgKz0gMQ==
+b64:ICAgICAgICBlbGlmIG5vdCBvcHM6IGFwaS5sb2coZiIgIOKaoCDot7Pov4cge2JufTog5pyq5Yy56YWN5Yiw55uu5qCH5bGe5oCnIik=
+b64:ICAgIHJldHVybiBvaw==
 [信息]
 名称 = 补给舱与硝石专项
-分类 = 后勤与补给
-说明 = 调节呼叫补给硝石消耗、呼叫冷却，以及单格拿取读条秒数与落地砸伤范围
+b64:5YiG57G7ID0g5ZCO5Yuk5LiO6KGl57uZ
+b64:6K+05piOID0g6LCD6IqC5ZG85Y+r6KGl57uZ56Gd55+z5raI6ICX44CB5ZG85Y+r5Ya35Y2077yM5Lul5Y+K5Y2V5qC85ou/5Y+W6K+75p2h56eS5pWw5LiO6JC95Zyw56C45Lyk6IyD5Zu0
 
 [扫描]
-自动扫描 = true
-目录 = FSD\Content\WeaponsNTools\SupplyPod
-包含前缀 = itm_supplydrop.uasset, bp_supplypod_ammo.uasset
-默认筛选 = 
+b64:6Ieq5Yqo5omr5o+PID0gdHJ1ZQ==
+b64:55uu5b2VID0gRlNEXENvbnRlbnRcV2VhcG9uc05Ub29sc1xTdXBwbHlQb2Q=
+b64:5YyF5ZCr5YmN57yAID0gaXRtX3N1cHBseWRyb3AudWFzc2V0LCBicF9zdXBwbHlwb2RfYW1tby51YXNzZXQ=
+b64:6buY6K6k562b6YCJID0g
 
 [名称映射]
-itm_supplydrop = 补给呼叫器 (硝石消耗与呼叫冷却)
-bp_supplypod_ammo = 补给舱本体 (拿取读条时间与落地砸伤)
+b64:aXRtX3N1cHBseWRyb3AgPSDooaXnu5nlkbzlj6vlmaggKOehneefs+a2iOiAl+S4juWRvOWPq+WGt+WNtCk=
+b64:YnBfc3VwcGx5cG9kX2FtbW8gPSDooaXnu5noiLHmnKzkvZMgKOaLv+WPluivu+adoeaXtumXtOS4juiQveWcsOeguOS8pCk=
 
 [参数]
-补给硝石消耗 = text | 呼叫补给消耗硝石数量 | 
-补给呼叫冷却 = text | 呼叫补给冷却时间秒数 | 
-补给拿取读条 = text | 单格拿取长按时间秒数 | 
-落地砸击伤害 = text | 补给舱落地范围伤害 | 
-落地伤害半径 = text | 补给舱落地伤害半径 | 
-落地秒杀半径 = text | 补给舱落地即死半径 | 
+b64:6KGl57uZ56Gd55+z5raI6ICXID0gdGV4dCB8IOWRvOWPq+ihpee7mea2iOiAl+ehneefs+aVsOmHjyB8IA==
+b64:6KGl57uZ5ZG85Y+r5Ya35Y20ID0gdGV4dCB8IOWRvOWPq+ihpee7meWGt+WNtOaXtumXtOenkuaVsCB8IA==
+b64:6KGl57uZ5ou/5Y+W6K+75p2hID0gdGV4dCB8IOWNleagvOaLv+WPlumVv+aMieaXtumXtOenkuaVsCB8IA==
+b64:6JC95Zyw56C45Ye75Lyk5a6zID0gdGV4dCB8IOihpee7meiIseiQveWcsOiMg+WbtOS8pOWusyB8IA==
+b64:6JC95Zyw5Lyk5a6z5Y2K5b6EID0gdGV4dCB8IOihpee7meiIseiQveWcsOS8pOWus+WNiuW+hCB8IA==
+b64:6JC95Zyw56eS5p2A5Y2K5b6EID0gdGV4dCB8IOihpee7meiIseiQveWcsOWNs+atu+WNiuW+hCB8IA==
 
 [脚本]
-_ITM_MAP = {"ResourceCost": "补给硝石消耗", "Cooldown": "补给呼叫冷却"}
-_POD_MAP = {"UseDuration": "补给拿取读条", "RadialDamage": "落地砸击伤害", "DamageRadius": "落地伤害半径", "KillRadius": "落地秒杀半径"}
-_LABELS = {"补给硝石消耗": "呼叫补给消耗硝石数量", "补给呼叫冷却": "呼叫补给冷却时间秒数", "补给拿取读条": "单格拿取长按时间秒数", "落地砸击伤害": "补给舱落地范围伤害", "落地伤害半径": "补给舱落地伤害半径", "落地秒杀半径": "补给舱落地即死半径"}
+b64:X0lUTV9NQVAgPSB7IlJlc291cmNlQ29zdCI6ICLooaXnu5nnoZ3nn7PmtojogJciLCAiQ29vbGRvd24iOiAi6KGl57uZ5ZG85Y+r5Ya35Y20In0=
+b64:X1BPRF9NQVAgPSB7IlVzZUR1cmF0aW9uIjogIuihpee7meaLv+WPluivu+adoSIsICJSYWRpYWxEYW1hZ2UiOiAi6JC95Zyw56C45Ye75Lyk5a6zIiwgIkRhbWFnZVJhZGl1cyI6ICLokL3lnLDkvKTlrrPljYrlvoQiLCAiS2lsbFJhZGl1cyI6ICLokL3lnLDnp5LmnYDljYrlvoQifQ==
+b64:X0xBQkVMUyA9IHsi6KGl57uZ56Gd55+z5raI6ICXIjogIuWRvOWPq+ihpee7mea2iOiAl+ehneefs+aVsOmHjyIsICLooaXnu5nlkbzlj6vlhrfljbQiOiAi5ZG85Y+r6KGl57uZ5Ya35Y205pe26Ze056eS5pWwIiwgIuihpee7meaLv+WPluivu+adoSI6ICLljZXmoLzmi7/lj5bplb/mjInml7bpl7Tnp5LmlbAiLCAi6JC95Zyw56C45Ye75Lyk5a6zIjogIuihpee7meiIseiQveWcsOiMg+WbtOS8pOWusyIsICLokL3lnLDkvKTlrrPljYrlvoQiOiAi6KGl57uZ6Iix6JC95Zyw5Lyk5a6z5Y2K5b6EIiwgIuiQveWcsOenkuadgOWNiuW+hCI6ICLooaXnu5noiLHokL3lnLDljbPmrbvljYrlvoQifQ==
 
-def _fmt_v(v):
-    fv = float(v)
-    return str(int(round(fv))) if fv.is_integer() else f"{round(fv, 4):g}"
+b64:ZGVmIF9mbXRfdih2KTo=
+b64:ICAgIGZ2ID0gZmxvYXQodik=
+b64:ICAgIHJldHVybiBzdHIoaW50KHJvdW5kKGZ2KSkpIGlmIGZ2LmlzX2ludGVnZXIoKSBlbHNlIGYie3JvdW5kKGZ2LCA0KTpnfSI=
 
-def _read_props(nd, prop_to_pk, out_vals):
-    if isinstance(nd, dict):
-        nm = nd.get("Name")
-        if nm in prop_to_pk and "Value" in nd and isinstance(nd["Value"], (int, float)) and not isinstance(nd["Value"], bool):
-            out_vals.setdefault(prop_to_pk[nm], float(nd["Value"]))
-        for k, v in nd.items():
-            if k != "Name": _read_props(v, prop_to_pk, out_vals)
-    elif isinstance(nd, list):
-        for it in nd: _read_props(it, prop_to_pk, out_vals)
+b64:ZGVmIF9yZWFkX3Byb3BzKG5kLCBwcm9wX3RvX3BrLCBvdXRfdmFscyk6
+b64:ICAgIGlmIGlzaW5zdGFuY2UobmQsIGRpY3QpOg==
+b64:ICAgICAgICBubSA9IG5kLmdldCgiTmFtZSIp
+b64:ICAgICAgICBpZiBubSBpbiBwcm9wX3RvX3BrIGFuZCAiVmFsdWUiIGluIG5kIGFuZCBpc2luc3RhbmNlKG5kWyJWYWx1ZSJdLCAoaW50LCBmbG9hdCkpIGFuZCBub3QgaXNpbnN0YW5jZShuZFsiVmFsdWUiXSwgYm9vbCk6
+b64:ICAgICAgICAgICAgb3V0X3ZhbHMuc2V0ZGVmYXVsdChwcm9wX3RvX3BrW25tXSwgZmxvYXQobmRbIlZhbHVlIl0pKQ==
+b64:ICAgICAgICBmb3IgaywgdiBpbiBuZC5pdGVtcygpOg==
+b64:ICAgICAgICAgICAgaWYgayAhPSAiTmFtZSI6IF9yZWFkX3Byb3BzKHYsIHByb3BfdG9fcGssIG91dF92YWxzKQ==
+b64:ICAgIGVsaWYgaXNpbnN0YW5jZShuZCwgbGlzdCk6
+b64:ICAgICAgICBmb3IgaXQgaW4gbmQ6IF9yZWFkX3Byb3BzKGl0LCBwcm9wX3RvX3BrLCBvdXRfdmFscyk=
 
-def preview(api):
-    bn_l = api.filename.lower()
-    mp = _ITM_MAP if "itm_supplydrop" in bn_l else (_POD_MAP if "bp_supplypod_ammo" in bn_l else {})
-    if not mp: return set(), {}, []
-    vals, logs = {}, []
-    _read_props(api.json, mp, vals)
-    rev_mp = {v: k for k, v in mp.items()}
-    for pk in ("补给硝石消耗", "补给呼叫冷却", "补给拿取读条", "落地砸击伤害", "落地伤害半径", "落地秒杀半径"):
-        if pk in mp.values():
-            ov_s = _fmt_v(vals[pk]) if pk in vals else "未显式存储"
-            api.set_placeholder(pk, f"原版: {ov_s}")
-            logs.append(f"• {_LABELS[pk]} ({rev_mp[pk]}) = {ov_s}")
-    return set(mp.values()), {k: _fmt_v(v) for k, v in vals.items()}, logs
+b64:ZGVmIHByZXZpZXcoYXBpKTo=
+b64:ICAgIGJuX2wgPSBhcGkuZmlsZW5hbWUubG93ZXIoKQ==
+b64:ICAgIG1wID0gX0lUTV9NQVAgaWYgIml0bV9zdXBwbHlkcm9wIiBpbiBibl9sIGVsc2UgKF9QT0RfTUFQIGlmICJicF9zdXBwbHlwb2RfYW1tbyIgaW4gYm5fbCBlbHNlIHt9KQ==
+b64:ICAgIGlmIG5vdCBtcDogcmV0dXJuIHNldCgpLCB7fSwgW10=
+b64:ICAgIHZhbHMsIGxvZ3MgPSB7fSwgW10=
+b64:ICAgIF9yZWFkX3Byb3BzKGFwaS5qc29uLCBtcCwgdmFscyk=
+b64:ICAgIHJldl9tcCA9IHt2OiBrIGZvciBrLCB2IGluIG1wLml0ZW1zKCl9
+b64:ICAgIGZvciBwayBpbiAoIuihpee7meehneefs+a2iOiAlyIsICLooaXnu5nlkbzlj6vlhrfljbQiLCAi6KGl57uZ5ou/5Y+W6K+75p2hIiwgIuiQveWcsOeguOWHu+S8pOWusyIsICLokL3lnLDkvKTlrrPljYrlvoQiLCAi6JC95Zyw56eS5p2A5Y2K5b6EIik6
+b64:ICAgICAgICBpZiBwayBpbiBtcC52YWx1ZXMoKTo=
+b64:ICAgICAgICAgICAgb3ZfcyA9IF9mbXRfdih2YWxzW3BrXSkgaWYgcGsgaW4gdmFscyBlbHNlICLmnKrmmL7lvI/lrZjlgqgi
+b64:ICAgICAgICAgICAgYXBpLnNldF9wbGFjZWhvbGRlcihwaywgZiLljp/niYg6IHtvdl9zfSIp
+b64:ICAgICAgICAgICAgbG9ncy5hcHBlbmQoZiLigKIge19MQUJFTFNbcGtdfSAoe3Jldl9tcFtwa119KSA9IHtvdl9zfSIp
+b64:ICAgIHJldHVybiBzZXQobXAudmFsdWVzKCkpLCB7azogX2ZtdF92KHYpIGZvciBrLCB2IGluIHZhbHMuaXRlbXMoKX0sIGxvZ3M=
 
-def run(api):
-    ok = 0
-    for idx, (rel_p, src_fp) in enumerate(api.targets, 1):
-        bn = os.path.basename(src_fp); bn_l = bn.lower()
-        mp = _ITM_MAP if "itm_supplydrop" in bn_l else (_POD_MAP if "bp_supplypod_ammo" in bn_l else None)
-        if not mp: continue
-        jd = api.load_json(src_fp)
-        if not isinstance(jd, dict): api.log(f"  ❌ 解析失败: {bn}"); continue
-        orig_vals = {}; _read_props(jd, mp, orig_vals)
-        target_dict, del_props = {}, set()
-        for prop_n, pk in mp.items():
-            raw_s = str(api.params.get(pk, "")).strip()
-            if raw_s == "":
-                if pk in orig_vals: target_dict[prop_n] = round(orig_vals[pk], 4)
-                else: del_props.add(prop_n)
-            else:
-                try: target_dict[prop_n] = round(float(raw_s), 4)
-                except ValueError: api.log(f"  ⚠ 跳过非法数值 [{_LABELS[pk]}]: {raw_s}")
-        ops, hit = [], set()
-        def _walk(nd, exp_nm):
-            if isinstance(nd, dict):
-                nm = nd.get("Name")
-                if nm in del_props:
-                    ops.append({"kind": "scalar", "row_idx": -1, "prop": nm, "cur_val": "", "new_val": "<新版已删除>", "obj_name": exp_nm}); hit.add(nm)
-                elif nm in target_dict and "Value" in nd and isinstance(nd["Value"], (int, float)) and not isinstance(nd["Value"], bool):
-                    nv = int(round(target_dict[nm])) if "IntProperty" in str(nd.get("$type", "")) else target_dict[nm]
-                    if abs(float(nv) - float(nd["Value"])) >= 1e-5:
-                        ops.append({"kind": "scalar", "row_idx": -1, "prop": nm, "cur_val": _fmt_v(nd["Value"]), "new_val": _fmt_v(nv), "obj_name": exp_nm})
-                    hit.add(nm)
-                for k, v in nd.items():
-                    if k != "Name": _walk(v, exp_nm)
-            elif isinstance(nd, list):
-                for it in nd: _walk(it, exp_nm)
-        exps = jd.get("Exports") or []
-        for exp in exps: _walk(exp.get("Data", []), str(exp.get("ObjectName", "")).strip())
-        cdo_nm = str(next((e for e in exps if str(e.get("ObjectName", "")).startswith("Default__")), exps[0] if exps else {}).get("ObjectName", "")).strip()
-        for prop_n, val_f in target_dict.items():
-            if prop_n not in hit:
-                raw_nd = {"$type": "UAssetAPI.PropertyTypes.Objects.FloatPropertyData, UAssetAPI", "Name": prop_n, "ArrayIndex": 0, "IsZero": False, "PropertyTagFlags": "None", "PropertyTypeName": None, "PropertyGuid": None, "Value": val_f}
-                ops.append({"kind": "special", "sp_action": "ADD_PROP", "row_idx": -1, "prop": prop_n, "new_val": _fmt_v(val_f), "raw_new": raw_nd, "obj_name": cdo_nm})
-        if not ops: api.log(f"  ⚠ 跳过 {bn}: 所有参数均与原版一致，无需写入"); continue
-        if api.patch_file(rel_p, src_fp, ops, tier=1, obj_name=cdo_nm):
-            ok += 1; api.log(f"  ✅ 已写入 {bn}（修改 {len(ops)} 项）")
-        api.progress(int(idx * 100 / max(1, len(api.targets))))
-    return ok
+b64:ZGVmIHJ1bihhcGkpOg==
+b64:ICAgIG9rID0gMA==
+b64:ICAgIGZvciBpZHgsIChyZWxfcCwgc3JjX2ZwKSBpbiBlbnVtZXJhdGUoYXBpLnRhcmdldHMsIDEpOg==
+b64:ICAgICAgICBibiA9IG9zLnBhdGguYmFzZW5hbWUoc3JjX2ZwKTsgYm5fbCA9IGJuLmxvd2VyKCk=
+b64:ICAgICAgICBtcCA9IF9JVE1fTUFQIGlmICJpdG1fc3VwcGx5ZHJvcCIgaW4gYm5fbCBlbHNlIChfUE9EX01BUCBpZiAiYnBfc3VwcGx5cG9kX2FtbW8iIGluIGJuX2wgZWxzZSBOb25lKQ==
+b64:ICAgICAgICBpZiBub3QgbXA6IGNvbnRpbnVl
+b64:ICAgICAgICBqZCA9IGFwaS5sb2FkX2pzb24oc3JjX2ZwKQ==
+b64:ICAgICAgICBpZiBub3QgaXNpbnN0YW5jZShqZCwgZGljdCk6IGFwaS5sb2coZiIgIOKdjCDop6PmnpDlpLHotKU6IHtibn0iKTsgY29udGludWU=
+b64:ICAgICAgICBvcmlnX3ZhbHMgPSB7fTsgX3JlYWRfcHJvcHMoamQsIG1wLCBvcmlnX3ZhbHMp
+b64:ICAgICAgICB0YXJnZXRfZGljdCwgZGVsX3Byb3BzID0ge30sIHNldCgp
+b64:ICAgICAgICBmb3IgcHJvcF9uLCBwayBpbiBtcC5pdGVtcygpOg==
+b64:ICAgICAgICAgICAgcmF3X3MgPSBzdHIoYXBpLnBhcmFtcy5nZXQocGssICIiKSkuc3RyaXAoKQ==
+b64:ICAgICAgICAgICAgaWYgcmF3X3MgPT0gIiI6
+b64:ICAgICAgICAgICAgICAgIGlmIHBrIGluIG9yaWdfdmFsczogdGFyZ2V0X2RpY3RbcHJvcF9uXSA9IHJvdW5kKG9yaWdfdmFsc1twa10sIDQp
+b64:ICAgICAgICAgICAgICAgIGVsc2U6IGRlbF9wcm9wcy5hZGQocHJvcF9uKQ==
+b64:ICAgICAgICAgICAgZWxzZTo=
+b64:ICAgICAgICAgICAgICAgIHRyeTogdGFyZ2V0X2RpY3RbcHJvcF9uXSA9IHJvdW5kKGZsb2F0KHJhd19zKSwgNCk=
+b64:ICAgICAgICAgICAgICAgIGV4Y2VwdCBWYWx1ZUVycm9yOiBhcGkubG9nKGYiICDimqAg6Lez6L+H6Z2e5rOV5pWw5YC8IFt7X0xBQkVMU1twa119XToge3Jhd19zfSIp
+b64:ICAgICAgICBvcHMsIGhpdCA9IFtdLCBzZXQoKQ==
+b64:ICAgICAgICBkZWYgX3dhbGsobmQsIGV4cF9ubSk6
+b64:ICAgICAgICAgICAgaWYgaXNpbnN0YW5jZShuZCwgZGljdCk6
+b64:ICAgICAgICAgICAgICAgIG5tID0gbmQuZ2V0KCJOYW1lIik=
+b64:ICAgICAgICAgICAgICAgIGlmIG5tIGluIGRlbF9wcm9wczo=
+b64:ICAgICAgICAgICAgICAgICAgICBvcHMuYXBwZW5kKHsia2luZCI6ICJzY2FsYXIiLCAicm93X2lkeCI6IC0xLCAicHJvcCI6IG5tLCAiY3VyX3ZhbCI6ICIiLCAibmV3X3ZhbCI6ICI85paw54mI5bey5Yig6ZmkPiIsICJvYmpfbmFtZSI6IGV4cF9ubX0pOyBoaXQuYWRkKG5tKQ==
+b64:ICAgICAgICAgICAgICAgIGVsaWYgbm0gaW4gdGFyZ2V0X2RpY3QgYW5kICJWYWx1ZSIgaW4gbmQgYW5kIGlzaW5zdGFuY2UobmRbIlZhbHVlIl0sIChpbnQsIGZsb2F0KSkgYW5kIG5vdCBpc2luc3RhbmNlKG5kWyJWYWx1ZSJdLCBib29sKTo=
+b64:ICAgICAgICAgICAgICAgICAgICBudiA9IGludChyb3VuZCh0YXJnZXRfZGljdFtubV0pKSBpZiAiSW50UHJvcGVydHkiIGluIHN0cihuZC5nZXQoIiR0eXBlIiwgIiIpKSBlbHNlIHRhcmdldF9kaWN0W25tXQ==
+b64:ICAgICAgICAgICAgICAgICAgICBpZiBhYnMoZmxvYXQobnYpIC0gZmxvYXQobmRbIlZhbHVlIl0pKSA+PSAxZS01Og==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgb3BzLmFwcGVuZCh7ImtpbmQiOiAic2NhbGFyIiwgInJvd19pZHgiOiAtMSwgInByb3AiOiBubSwgImN1cl92YWwiOiBfZm10X3YobmRbIlZhbHVlIl0pLCAibmV3X3ZhbCI6IF9mbXRfdihudiksICJvYmpfbmFtZSI6IGV4cF9ubX0p
+b64:ICAgICAgICAgICAgICAgICAgICBoaXQuYWRkKG5tKQ==
+b64:ICAgICAgICAgICAgICAgIGZvciBrLCB2IGluIG5kLml0ZW1zKCk6
+b64:ICAgICAgICAgICAgICAgICAgICBpZiBrICE9ICJOYW1lIjogX3dhbGsodiwgZXhwX25tKQ==
+b64:ICAgICAgICAgICAgZWxpZiBpc2luc3RhbmNlKG5kLCBsaXN0KTo=
+b64:ICAgICAgICAgICAgICAgIGZvciBpdCBpbiBuZDogX3dhbGsoaXQsIGV4cF9ubSk=
+b64:ICAgICAgICBleHBzID0gamQuZ2V0KCJFeHBvcnRzIikgb3IgW10=
+b64:ICAgICAgICBmb3IgZXhwIGluIGV4cHM6IF93YWxrKGV4cC5nZXQoIkRhdGEiLCBbXSksIHN0cihleHAuZ2V0KCJPYmplY3ROYW1lIiwgIiIpKS5zdHJpcCgpKQ==
+b64:ICAgICAgICBjZG9fbm0gPSBzdHIobmV4dCgoZSBmb3IgZSBpbiBleHBzIGlmIHN0cihlLmdldCgiT2JqZWN0TmFtZSIsICIiKSkuc3RhcnRzd2l0aCgiRGVmYXVsdF9fIikpLCBleHBzWzBdIGlmIGV4cHMgZWxzZSB7fSkuZ2V0KCJPYmplY3ROYW1lIiwgIiIpKS5zdHJpcCgp
+b64:ICAgICAgICBmb3IgcHJvcF9uLCB2YWxfZiBpbiB0YXJnZXRfZGljdC5pdGVtcygpOg==
+b64:ICAgICAgICAgICAgaWYgcHJvcF9uIG5vdCBpbiBoaXQ6
+b64:ICAgICAgICAgICAgICAgIHJhd19uZCA9IHsiJHR5cGUiOiAiVUFzc2V0QVBJLlByb3BlcnR5VHlwZXMuT2JqZWN0cy5GbG9hdFByb3BlcnR5RGF0YSwgVUFzc2V0QVBJIiwgIk5hbWUiOiBwcm9wX24sICJBcnJheUluZGV4IjogMCwgIklzWmVybyI6IEZhbHNlLCAiUHJvcGVydHlUYWdGbGFncyI6ICJOb25lIiwgIlByb3BlcnR5VHlwZU5hbWUiOiBOb25lLCAiUHJvcGVydHlHdWlkIjogTm9uZSwgIlZhbHVlIjogdmFsX2Z9
+b64:ICAgICAgICAgICAgICAgIG9wcy5hcHBlbmQoeyJraW5kIjogInNwZWNpYWwiLCAic3BfYWN0aW9uIjogIkFERF9QUk9QIiwgInJvd19pZHgiOiAtMSwgInByb3AiOiBwcm9wX24sICJuZXdfdmFsIjogX2ZtdF92KHZhbF9mKSwgInJhd19uZXciOiByYXdfbmQsICJvYmpfbmFtZSI6IGNkb19ubX0p
+b64:ICAgICAgICBpZiBub3Qgb3BzOiBhcGkubG9nKGYiICDimqAg6Lez6L+HIHtibn06IOaJgOacieWPguaVsOWdh+S4juWOn+eJiOS4gOiHtO+8jOaXoOmcgOWGmeWFpSIpOyBjb250aW51ZQ==
+b64:ICAgICAgICBpZiBhcGkucGF0Y2hfZmlsZShyZWxfcCwgc3JjX2ZwLCBvcHMsIHRpZXI9MSwgb2JqX25hbWU9Y2RvX25tKTo=
+b64:ICAgICAgICAgICAgb2sgKz0gMTsgYXBpLmxvZyhmIiAg4pyFIOW3suWGmeWFpSB7Ym5977yI5L+u5pS5IHtsZW4ob3BzKX0g6aG577yJIik=
+b64:ICAgICAgICBhcGkucHJvZ3Jlc3MoaW50KGlkeCAqIDEwMCAvIG1heCgxLCBsZW4oYXBpLnRhcmdldHMpKSkp
+b64:ICAgIHJldHVybiBvaw==
 [信息]
 名称 = 工程师步哨炮台专项
-分类 = 职业与装备
-说明 = 调节工程师步哨台的部署炮台数量(几座炮台)、备弹/补给、伤害/射速/射程及建造装填
+b64:5YiG57G7ID0g6IGM5Lia5LiO6KOF5aSH
+b64:6K+05piOID0g6LCD6IqC5bel56iL5biI5q2l5ZOo5Y+w55qE6YOo572y54Ku5Y+w5pWw6YePKOWHoOW6p+eCruWPsCnjgIHlpIflvLkv6KGl57uZ44CB5Lyk5a6zL+WwhOmAny/lsITnqIvlj4rlu7rpgKDoo4Xloas=
 [扫描]
-目录 = FSD\Content\WeaponsNTools\SentryGun\SentryGun_Engineer, FSD\Content\WeaponsNTools\SentryGun
-包含前缀 = WPN_RecallableSentryGun.uasset,BP_SentryGun_Redeployable.uasset,UPG_EFFECT_SentryGun_ExtraSentry,PRJ_SentryOvercharge_Projectile
-排除前缀 = SK_, M_, MI_, T_
-排除关键词 = _C, Anim, Mesh, _Heavy
-包含特征 = 
-默认筛选 = 
-自动扫描 = true
+b64:55uu5b2VID0gRlNEXENvbnRlbnRcV2VhcG9uc05Ub29sc1xTZW50cnlHdW5cU2VudHJ5R3VuX0VuZ2luZWVyLCBGU0RcQ29udGVudFxXZWFwb25zTlRvb2xzXFNlbnRyeUd1bg==
+b64:5YyF5ZCr5YmN57yAID0gV1BOX1JlY2FsbGFibGVTZW50cnlHdW4udWFzc2V0LEJQX1NlbnRyeUd1bl9SZWRlcGxveWFibGUudWFzc2V0LFVQR19FRkZFQ1RfU2VudHJ5R3VuX0V4dHJhU2VudHJ5LFBSSl9TZW50cnlPdmVyY2hhcmdlX1Byb2plY3RpbGU=
+b64:5o6S6Zmk5YmN57yAID0gU0tfLCBNXywgTUlfLCBUXw==
+b64:5o6S6Zmk5YWz6ZSu6K+NID0gX0MsIEFuaW0sIE1lc2gsIF9IZWF2eQ==
+b64:5YyF5ZCr54m55b6BID0g
+b64:6buY6K6k562b6YCJID0g
+b64:6Ieq5Yqo5omr5o+PID0gdHJ1ZQ==
 
 [名称映射]
-wpn_recallablesentrygun = 手持炮台召回器 (总备弹/补给/放置间距)
-bp_sentrygun_redeployable = 标准可部署步哨炮台 (MK1/MK2通用)
-upg_effect_sentrygun_extrasentry = 双子系统 增加几座炮台
-prj_sentryovercharge_projectile = 炮台超载等离子炮弹
+b64:d3BuX3JlY2FsbGFibGVzZW50cnlndW4gPSDmiYvmjIHngq7lj7Dlj6zlm57lmaggKOaAu+Wkh+W8uS/ooaXnu5kv5pS+572u6Ze06LedKQ==
+b64:YnBfc2VudHJ5Z3VuX3JlZGVwbG95YWJsZSA9IOagh+WHhuWPr+mDqOe9suatpeWTqOeCruWPsCAoTUsxL01LMumAmueUqCk=
+b64:dXBnX2VmZmVjdF9zZW50cnlndW5fZXh0cmFzZW50cnkgPSDlj4zlrZDns7vnu58g5aKe5Yqg5Yeg5bqn54Ku5Y+w
+b64:cHJqX3NlbnRyeW92ZXJjaGFyZ2VfcHJvamVjdGlsZSA9IOeCruWPsOi2hei9veetieemu+WtkOeCruW8uQ==
 
 [参数]
-sentry_cnt = text | 同时部署炮台数量 (几座炮台) | 
-total_ammo = text | 随身携带炮台总备弹 | 
-supply_ammo = text | 补给舱单次恢复炮台弹药 | 
-place_dist = text | 炮台最大放置距离 | 
-min_gap = text | 双炮台最小间距 | 
-turret_dmg = text | 炮台单发子弹伤害 | 
-v_spread = text | 射击垂直散布角度 | 
-h_spread = text | 射击水平散布角度 | 
-shot_cd = text | 炮台射击冷却秒数 | 
-burst_cnt = text | 单轮连发射击发数 | 
-burst_cd = text | 连发轮次冷却秒数 | 
-scan_range = text | 炮台索敌射程半径 | 
-arc_range = text | 双炮台电弧光束最大连接距离 | 
-rot_speed = text | 炮塔转向追踪速度 | 
-scan_angle = text | 待机警戒扫描角度 | 
-clip_ammo = text | 单座炮台弹匣容量 | 
-build_time = text | 敲击建造所需秒数 | 
-dismantle_time = text | 回收拆解所需秒数 | 
-reload_rate = text | 每秒装填弹药速度 | 
-use_radius = text | 装弹与回收交互判定半径 | 
-spec_cost = text | 超载特殊攻击单次消耗弹药 | 
-ff_mod = text | 炮台友军误伤倍率 | 
-upg_amount = text | 额外增加炮台数量 (原版1, 填3=共4座) | 
-prj_speed = text | 超载炮弹飞行初速与极速 | 
+b64:c2VudHJ5X2NudCA9IHRleHQgfCDlkIzml7bpg6jnvbLngq7lj7DmlbDph48gKOWHoOW6p+eCruWPsCkgfCA=
+b64:dG90YWxfYW1tbyA9IHRleHQgfCDpmo/ouqvmkLrluKbngq7lj7DmgLvlpIflvLkgfCA=
+b64:c3VwcGx5X2FtbW8gPSB0ZXh0IHwg6KGl57uZ6Iix5Y2V5qyh5oGi5aSN54Ku5Y+w5by56I2vIHwg
+b64:cGxhY2VfZGlzdCA9IHRleHQgfCDngq7lj7DmnIDlpKfmlL7nva7ot53nprsgfCA=
+b64:bWluX2dhcCA9IHRleHQgfCDlj4zngq7lj7DmnIDlsI/pl7Tot50gfCA=
+b64:dHVycmV0X2RtZyA9IHRleHQgfCDngq7lj7DljZXlj5HlrZDlvLnkvKTlrrMgfCA=
+b64:dl9zcHJlYWQgPSB0ZXh0IHwg5bCE5Ye75Z6C55u05pWj5biD6KeS5bqmIHwg
+b64:aF9zcHJlYWQgPSB0ZXh0IHwg5bCE5Ye75rC05bmz5pWj5biD6KeS5bqmIHwg
+b64:c2hvdF9jZCA9IHRleHQgfCDngq7lj7DlsITlh7vlhrfljbTnp5LmlbAgfCA=
+b64:YnVyc3RfY250ID0gdGV4dCB8IOWNlei9rui/nuWPkeWwhOWHu+WPkeaVsCB8IA==
+b64:YnVyc3RfY2QgPSB0ZXh0IHwg6L+e5Y+R6L2u5qyh5Ya35Y2056eS5pWwIHwg
+b64:c2Nhbl9yYW5nZSA9IHRleHQgfCDngq7lj7DntKLmlYzlsITnqIvljYrlvoQgfCA=
+b64:YXJjX3JhbmdlID0gdGV4dCB8IOWPjOeCruWPsOeUteW8p+WFieadn+acgOWkp+i/nuaOpei3neemuyB8IA==
+b64:cm90X3NwZWVkID0gdGV4dCB8IOeCruWhlOi9rOWQkei/vei4qumAn+W6piB8IA==
+b64:c2Nhbl9hbmdsZSA9IHRleHQgfCDlvoXmnLrorabmiJLmiavmj4/op5LluqYgfCA=
+b64:Y2xpcF9hbW1vID0gdGV4dCB8IOWNleW6p+eCruWPsOW8ueWMo+WuuemHjyB8IA==
+b64:YnVpbGRfdGltZSA9IHRleHQgfCDmlbLlh7vlu7rpgKDmiYDpnIDnp5LmlbAgfCA=
+b64:ZGlzbWFudGxlX3RpbWUgPSB0ZXh0IHwg5Zue5pS25ouG6Kej5omA6ZyA56eS5pWwIHwg
+b64:cmVsb2FkX3JhdGUgPSB0ZXh0IHwg5q+P56eS6KOF5aGr5by56I2v6YCf5bqmIHwg
+b64:dXNlX3JhZGl1cyA9IHRleHQgfCDoo4XlvLnkuI7lm57mlLbkuqTkupLliKTlrprljYrlvoQgfCA=
+b64:c3BlY19jb3N0ID0gdGV4dCB8IOi2hei9veeJueauiuaUu+WHu+WNleasoea2iOiAl+W8ueiNryB8IA==
+b64:ZmZfbW9kID0gdGV4dCB8IOeCruWPsOWPi+WGm+ivr+S8pOWAjeeOhyB8IA==
+b64:dXBnX2Ftb3VudCA9IHRleHQgfCDpop3lpJblop7liqDngq7lj7DmlbDph48gKOWOn+eJiDEsIOWhqzM95YWxNOW6pykgfCA=
+b64:cHJqX3NwZWVkID0gdGV4dCB8IOi2hei9veeCruW8uemjnuihjOWInemAn+S4juaegemAnyB8IA==
 
 [脚本]
-_SPEC = [
-    ("sentry_cnt", ["MaxSentryCount", "SentryCount", "MaxDeployedSentries"], "同时部署炮台数量", "wpn_recallablesentrygun", "", True),
-    ("total_ammo", ["MaxAmmo"], "随身携带炮台总备弹", "wpn_recallablesentrygun", "", True),
-    ("supply_ammo", ["SupplyPodAmmo"], "补给舱单次恢复炮台弹药", "wpn_recallablesentrygun", "", True),
-    ("place_dist", ["PlacementDistance"], "炮台最大放置距离", "wpn_recallablesentrygun", "", False),
-    ("min_gap", ["MinDistanceBetweenSentries"], "双炮台最小间距", "wpn_recallablesentrygun", "", False),
-    ("turret_dmg", ["Damage"], "炮台单发子弹伤害", "bp_sentrygun_", "", False),
-    ("v_spread", ["MaxVerticalSpread"], "射击垂直散布角度", "bp_sentrygun_", "", False),
-    ("h_spread", ["MaxHorizontalSpread"], "射击水平散布角度", "bp_sentrygun_", "", False),
-    ("shot_cd", ["ShotCoolDown"], "炮台射击冷却秒数", "bp_sentrygun_", "", False),
-    ("burst_cnt", ["BurstCount"], "单轮连发射击发数", "bp_sentrygun_", "", True),
-    ("burst_cd", ["BurstShotCoolDown"], "连发轮次冷却秒数", "bp_sentrygun_", "", False),
-    ("scan_range", ["AquisitionRange"], "炮台索敌射程半径", "bp_sentrygun_", "", False),
-    ("arc_range", ["PlasmaLineMaxRange"], "双炮台电弧光束最大连接距离", "bp_sentrygun_", "", False),
-    ("rot_speed", ["RotationSpeed"], "炮塔转向追踪速度", "bp_sentrygun_", "", False),
-    ("scan_angle", ["IdleScanAngle"], "待机警戒扫描角度", "bp_sentrygun_", "", False),
-    ("clip_ammo", ["MaxAmmoCount"], "单座炮台弹匣容量", "bp_sentrygun_", "", True),
-    ("build_time", ["UseDuration"], "敲击建造所需秒数", "bp_sentrygun_", "", False),
-    ("dismantle_time", ["DismantleDuration"], "回收拆解所需秒数", "bp_sentrygun_", "", False),
-    ("reload_rate", ["AmmoPerSec"], "每秒装填弹药速度", "bp_sentrygun_", "", False),
-    ("use_radius", ["SphereRadius"], "装弹与回收交互判定半径", "bp_sentrygun_", "UseSphere", False),
-    ("spec_cost", ["SpecialAttackAmmoCost"], "超载特殊攻击单次消耗弹药", "bp_sentrygun_", "", True),
-    ("ff_mod", ["FriendlyFireModifier"], "炮台友军误伤倍率", "bp_sentrygun_", "", False),
-    ("upg_amount", ["Amount"], "加点芯片数值", "upg_", "", False),
-    ("prj_speed", ["InitialSpeed", "MaxSpeed"], "超载炮弹飞行初速与极速", "prj_sentryovercharge_projectile", "", False),
-]
-def _fmt_v(v, is_int=False):
-    return str(int(round(v))) if is_int else f"{round(float(v), 4):g}"
+b64:X1NQRUMgPSBb
+b64:ICAgICgic2VudHJ5X2NudCIsIFsiTWF4U2VudHJ5Q291bnQiLCAiU2VudHJ5Q291bnQiLCAiTWF4RGVwbG95ZWRTZW50cmllcyJdLCAi5ZCM5pe26YOo572y54Ku5Y+w5pWw6YePIiwgIndwbl9yZWNhbGxhYmxlc2VudHJ5Z3VuIiwgIiIsIFRydWUpLA==
+b64:ICAgICgidG90YWxfYW1tbyIsIFsiTWF4QW1tbyJdLCAi6ZqP6Lqr5pC65bim54Ku5Y+w5oC75aSH5by5IiwgIndwbl9yZWNhbGxhYmxlc2VudHJ5Z3VuIiwgIiIsIFRydWUpLA==
+b64:ICAgICgic3VwcGx5X2FtbW8iLCBbIlN1cHBseVBvZEFtbW8iXSwgIuihpee7meiIseWNleasoeaBouWkjeeCruWPsOW8ueiNryIsICJ3cG5fcmVjYWxsYWJsZXNlbnRyeWd1biIsICIiLCBUcnVlKSw=
+b64:ICAgICgicGxhY2VfZGlzdCIsIFsiUGxhY2VtZW50RGlzdGFuY2UiXSwgIueCruWPsOacgOWkp+aUvue9rui3neemuyIsICJ3cG5fcmVjYWxsYWJsZXNlbnRyeWd1biIsICIiLCBGYWxzZSks
+b64:ICAgICgibWluX2dhcCIsIFsiTWluRGlzdGFuY2VCZXR3ZWVuU2VudHJpZXMiXSwgIuWPjOeCruWPsOacgOWwj+mXtOi3nSIsICJ3cG5fcmVjYWxsYWJsZXNlbnRyeWd1biIsICIiLCBGYWxzZSks
+b64:ICAgICgidHVycmV0X2RtZyIsIFsiRGFtYWdlIl0sICLngq7lj7DljZXlj5HlrZDlvLnkvKTlrrMiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgidl9zcHJlYWQiLCBbIk1heFZlcnRpY2FsU3ByZWFkIl0sICLlsITlh7vlnoLnm7TmlaPluIPop5LluqYiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgiaF9zcHJlYWQiLCBbIk1heEhvcml6b250YWxTcHJlYWQiXSwgIuWwhOWHu+awtOW5s+aVo+W4g+inkuW6piIsICJicF9zZW50cnlndW5fIiwgIiIsIEZhbHNlKSw=
+b64:ICAgICgic2hvdF9jZCIsIFsiU2hvdENvb2xEb3duIl0sICLngq7lj7DlsITlh7vlhrfljbTnp5LmlbAiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgiYnVyc3RfY250IiwgWyJCdXJzdENvdW50Il0sICLljZXova7ov57lj5HlsITlh7vlj5HmlbAiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBUcnVlKSw=
+b64:ICAgICgiYnVyc3RfY2QiLCBbIkJ1cnN0U2hvdENvb2xEb3duIl0sICLov57lj5Hova7mrKHlhrfljbTnp5LmlbAiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgic2Nhbl9yYW5nZSIsIFsiQXF1aXNpdGlvblJhbmdlIl0sICLngq7lj7DntKLmlYzlsITnqIvljYrlvoQiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgiYXJjX3JhbmdlIiwgWyJQbGFzbWFMaW5lTWF4UmFuZ2UiXSwgIuWPjOeCruWPsOeUteW8p+WFieadn+acgOWkp+i/nuaOpei3neemuyIsICJicF9zZW50cnlndW5fIiwgIiIsIEZhbHNlKSw=
+b64:ICAgICgicm90X3NwZWVkIiwgWyJSb3RhdGlvblNwZWVkIl0sICLngq7loZTovazlkJHov73ouKrpgJ/luqYiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgic2Nhbl9hbmdsZSIsIFsiSWRsZVNjYW5BbmdsZSJdLCAi5b6F5py66K2m5oiS5omr5o+P6KeS5bqmIiwgImJwX3NlbnRyeWd1bl8iLCAiIiwgRmFsc2UpLA==
+b64:ICAgICgiY2xpcF9hbW1vIiwgWyJNYXhBbW1vQ291bnQiXSwgIuWNleW6p+eCruWPsOW8ueWMo+WuuemHjyIsICJicF9zZW50cnlndW5fIiwgIiIsIFRydWUpLA==
+b64:ICAgICgiYnVpbGRfdGltZSIsIFsiVXNlRHVyYXRpb24iXSwgIuaVsuWHu+W7uumAoOaJgOmcgOenkuaVsCIsICJicF9zZW50cnlndW5fIiwgIiIsIEZhbHNlKSw=
+b64:ICAgICgiZGlzbWFudGxlX3RpbWUiLCBbIkRpc21hbnRsZUR1cmF0aW9uIl0sICLlm57mlLbmi4bop6PmiYDpnIDnp5LmlbAiLCAiYnBfc2VudHJ5Z3VuXyIsICIiLCBGYWxzZSks
+b64:ICAgICgicmVsb2FkX3JhdGUiLCBbIkFtbW9QZXJTZWMiXSwgIuavj+enkuijheWhq+W8ueiNr+mAn+W6piIsICJicF9zZW50cnlndW5fIiwgIiIsIEZhbHNlKSw=
+b64:ICAgICgidXNlX3JhZGl1cyIsIFsiU3BoZXJlUmFkaXVzIl0sICLoo4XlvLnkuI7lm57mlLbkuqTkupLliKTlrprljYrlvoQiLCAiYnBfc2VudHJ5Z3VuXyIsICJVc2VTcGhlcmUiLCBGYWxzZSks
+b64:ICAgICgic3BlY19jb3N0IiwgWyJTcGVjaWFsQXR0YWNrQW1tb0Nvc3QiXSwgIui2hei9veeJueauiuaUu+WHu+WNleasoea2iOiAl+W8ueiNryIsICJicF9zZW50cnlndW5fIiwgIiIsIFRydWUpLA==
+b64:ICAgICgiZmZfbW9kIiwgWyJGcmllbmRseUZpcmVNb2RpZmllciJdLCAi54Ku5Y+w5Y+L5Yab6K+v5Lyk5YCN546HIiwgImJwX3NlbnRyeWd1bl8iLCAiIiwgRmFsc2UpLA==
+b64:ICAgICgidXBnX2Ftb3VudCIsIFsiQW1vdW50Il0sICLliqDngrnoiq/niYfmlbDlgLwiLCAidXBnXyIsICIiLCBGYWxzZSks
+b64:ICAgICgicHJqX3NwZWVkIiwgWyJJbml0aWFsU3BlZWQiLCAiTWF4U3BlZWQiXSwgIui2hei9veeCruW8uemjnuihjOWInemAn+S4juaegemAnyIsICJwcmpfc2VudHJ5b3ZlcmNoYXJnZV9wcm9qZWN0aWxlIiwgIiIsIEZhbHNlKSw=
+b64:XQ==
+b64:ZGVmIF9mbXRfdih2LCBpc19pbnQ9RmFsc2UpOg==
+b64:ICAgIHJldHVybiBzdHIoaW50KHJvdW5kKHYpKSkgaWYgaXNfaW50IGVsc2UgZiJ7cm91bmQoZmxvYXQodiksIDQpOmd9Ig==
 
-def _find_props(jd, bn_l):
-    found = {}
-    for ei, ex in enumerate(jd.get("Exports") or [], 1):
-        obj_nm = str(ex.get("ObjectName", "")).strip()
-        def _walk(o):
-            if isinstance(o, dict):
-                nm = o.get("Name")
-                if nm and isinstance(o.get("Value"), (int, float)) and not isinstance(o["Value"], bool):
-                    if "upg_sentrygun_a_extrasentry" in bn_l and nm not in ("CreditCost", "ResourceCost", "Cost", "Tier", "Index", "SavegameID", "SaveGameID"):
-                        found.setdefault("upg_amount", []).append((ei, obj_nm, nm, o["Value"]))
-                    for pk, prop_list, _, file_pfx, obj_hint, _ in _SPEC:
-                        if file_pfx and file_pfx not in bn_l: continue
-                        if obj_hint and obj_hint.lower() not in obj_nm.lower(): continue
-                        if nm in prop_list:
-                            found.setdefault(pk, []).append((ei, obj_nm, nm, o["Value"]))
-                for k, v in o.items():
-                    if k != "Name": _walk(v)
-            elif isinstance(o, list):
-                for x in o: _walk(x)
-        _walk(ex.get("Data") or [])
-    return found
+b64:ZGVmIF9maW5kX3Byb3BzKGpkLCBibl9sKTo=
+b64:ICAgIGZvdW5kID0ge30=
+b64:ICAgIGZvciBlaSwgZXggaW4gZW51bWVyYXRlKGpkLmdldCgiRXhwb3J0cyIpIG9yIFtdLCAxKTo=
+b64:ICAgICAgICBvYmpfbm0gPSBzdHIoZXguZ2V0KCJPYmplY3ROYW1lIiwgIiIpKS5zdHJpcCgp
+b64:ICAgICAgICBkZWYgX3dhbGsobyk6
+b64:ICAgICAgICAgICAgaWYgaXNpbnN0YW5jZShvLCBkaWN0KTo=
+b64:ICAgICAgICAgICAgICAgIG5tID0gby5nZXQoIk5hbWUiKQ==
+b64:ICAgICAgICAgICAgICAgIGlmIG5tIGFuZCBpc2luc3RhbmNlKG8uZ2V0KCJWYWx1ZSIpLCAoaW50LCBmbG9hdCkpIGFuZCBub3QgaXNpbnN0YW5jZShvWyJWYWx1ZSJdLCBib29sKTo=
+b64:ICAgICAgICAgICAgICAgICAgICBpZiAidXBnX3NlbnRyeWd1bl9hX2V4dHJhc2VudHJ5IiBpbiBibl9sIGFuZCBubSBub3QgaW4gKCJDcmVkaXRDb3N0IiwgIlJlc291cmNlQ29zdCIsICJDb3N0IiwgIlRpZXIiLCAiSW5kZXgiLCAiU2F2ZWdhbWVJRCIsICJTYXZlR2FtZUlEIik6
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgZm91bmQuc2V0ZGVmYXVsdCgidXBnX2Ftb3VudCIsIFtdKS5hcHBlbmQoKGVpLCBvYmpfbm0sIG5tLCBvWyJWYWx1ZSJdKSk=
+b64:ICAgICAgICAgICAgICAgICAgICBmb3IgcGssIHByb3BfbGlzdCwgXywgZmlsZV9wZngsIG9ial9oaW50LCBfIGluIF9TUEVDOg==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgaWYgZmlsZV9wZnggYW5kIGZpbGVfcGZ4IG5vdCBpbiBibl9sOiBjb250aW51ZQ==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgaWYgb2JqX2hpbnQgYW5kIG9ial9oaW50Lmxvd2VyKCkgbm90IGluIG9ial9ubS5sb3dlcigpOiBjb250aW51ZQ==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgaWYgbm0gaW4gcHJvcF9saXN0Og==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgICAgIGZvdW5kLnNldGRlZmF1bHQocGssIFtdKS5hcHBlbmQoKGVpLCBvYmpfbm0sIG5tLCBvWyJWYWx1ZSJdKSk=
+b64:ICAgICAgICAgICAgICAgIGZvciBrLCB2IGluIG8uaXRlbXMoKTo=
+b64:ICAgICAgICAgICAgICAgICAgICBpZiBrICE9ICJOYW1lIjogX3dhbGsodik=
+b64:ICAgICAgICAgICAgZWxpZiBpc2luc3RhbmNlKG8sIGxpc3QpOg==
+b64:ICAgICAgICAgICAgICAgIGZvciB4IGluIG86IF93YWxrKHgp
+b64:ICAgICAgICBfd2FsayhleC5nZXQoIkRhdGEiKSBvciBbXSk=
+b64:ICAgIHJldHVybiBmb3VuZA==
 
-def preview(api):
-    bn_l = api.filename.lower()
-    found = _find_props(api.json, bn_l)
-    act_k, det, hits = set(), {}, []
-    for pk, _, cn_lbl, _, _, is_int in _SPEC:
-        if pk in found:
-            _, _, prop_nm, orig_v = found[pk][0]
-            vs = _fmt_v(orig_v, is_int)
-            act_k.add(pk); det[pk] = vs
-            api.set_placeholder(pk, f"原版: {vs}")
-            hits.append(f"• {cn_lbl} ({prop_nm}) = {vs}")
-    return act_k, det, hits
+b64:ZGVmIHByZXZpZXcoYXBpKTo=
+b64:ICAgIGJuX2wgPSBhcGkuZmlsZW5hbWUubG93ZXIoKQ==
+b64:ICAgIGZvdW5kID0gX2ZpbmRfcHJvcHMoYXBpLmpzb24sIGJuX2wp
+b64:ICAgIGFjdF9rLCBkZXQsIGhpdHMgPSBzZXQoKSwge30sIFtd
+b64:ICAgIGZvciBwaywgXywgY25fbGJsLCBfLCBfLCBpc19pbnQgaW4gX1NQRUM6
+b64:ICAgICAgICBpZiBwayBpbiBmb3VuZDo=
+b64:ICAgICAgICAgICAgXywgXywgcHJvcF9ubSwgb3JpZ192ID0gZm91bmRbcGtdWzBd
+b64:ICAgICAgICAgICAgdnMgPSBfZm10X3Yob3JpZ192LCBpc19pbnQp
+b64:ICAgICAgICAgICAgYWN0X2suYWRkKHBrKTsgZGV0W3BrXSA9IHZz
+b64:ICAgICAgICAgICAgYXBpLnNldF9wbGFjZWhvbGRlcihwaywgZiLljp/niYg6IHt2c30iKQ==
+b64:ICAgICAgICAgICAgaGl0cy5hcHBlbmQoZiLigKIge2NuX2xibH0gKHtwcm9wX25tfSkgPSB7dnN9Iik=
+b64:ICAgIHJldHVybiBhY3RfaywgZGV0LCBoaXRz
 
-def run(api):
-    ok_cnt = 0
-    for idx, (rel_p, src_fp) in enumerate(api.targets, 1):
-        bn = os.path.basename(src_fp); jd = api.load_json(src_fp)
-        if not isinstance(jd, dict): continue
-        found, by_exp = _find_props(jd, bn.lower()), {}
-        for pk, _, cn_lbl, _, _, is_int in _SPEC:
-            if pk not in found: continue
-            raw_v = str(api.params.get(pk, "")).strip()
-            for ei, obj_nm, prop_nm, orig_v in found[pk]:
-                try: nv = orig_v if not raw_v else (int(round(float(raw_v))) if is_int else round(float(raw_v), 4))
-                except ValueError: api.log(f"  ⚠ 跳过非法数值 [{cn_lbl}]: {raw_v}"); continue
-                if abs(float(nv) - float(orig_v)) < 1e-5: continue
-                by_exp.setdefault((ei, obj_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": _fmt_v(orig_v, is_int), "new_val": _fmt_v(nv, is_int), "obj_name": obj_nm})
-        if not by_exp: api.log(f"  ⚠ 跳过 {bn}: 所有参数均与原版一致，无需写入"); continue
-        if all(api.patch_file(rel_p, src_fp, ops, tier=1, exp_idx=ei, obj_name=obj_nm) for (ei, obj_nm), ops in by_exp.items()):
-            ok_cnt += 1; api.log(f"  ✅ 已写入 {bn}（修改 {sum(len(v) for v in by_exp.values())} 项）")
-        api.progress(int(idx * 100 / max(1, len(api.targets))))
-    return ok_cnt
-[]
- =
- =
- = 6Auto 210StubbyLOK-140MM
+b64:ZGVmIHJ1bihhcGkpOg==
+b64:ICAgIG9rX2NudCA9IDA=
+b64:ICAgIGZvciBpZHgsIChyZWxfcCwgc3JjX2ZwKSBpbiBlbnVtZXJhdGUoYXBpLnRhcmdldHMsIDEpOg==
+b64:ICAgICAgICBibiA9IG9zLnBhdGguYmFzZW5hbWUoc3JjX2ZwKTsgamQgPSBhcGkubG9hZF9qc29uKHNyY19mcCk=
+b64:ICAgICAgICBpZiBub3QgaXNpbnN0YW5jZShqZCwgZGljdCk6IGNvbnRpbnVl
+b64:ICAgICAgICBmb3VuZCwgYnlfZXhwID0gX2ZpbmRfcHJvcHMoamQsIGJuLmxvd2VyKCkpLCB7fQ==
+b64:ICAgICAgICBmb3IgcGssIF8sIGNuX2xibCwgXywgXywgaXNfaW50IGluIF9TUEVDOg==
+b64:ICAgICAgICAgICAgaWYgcGsgbm90IGluIGZvdW5kOiBjb250aW51ZQ==
+b64:ICAgICAgICAgICAgcmF3X3YgPSBzdHIoYXBpLnBhcmFtcy5nZXQocGssICIiKSkuc3RyaXAoKQ==
+b64:ICAgICAgICAgICAgZm9yIGVpLCBvYmpfbm0sIHByb3Bfbm0sIG9yaWdfdiBpbiBmb3VuZFtwa106
+b64:ICAgICAgICAgICAgICAgIHRyeTogbnYgPSBvcmlnX3YgaWYgbm90IHJhd192IGVsc2UgKGludChyb3VuZChmbG9hdChyYXdfdikpKSBpZiBpc19pbnQgZWxzZSByb3VuZChmbG9hdChyYXdfdiksIDQpKQ==
+b64:ICAgICAgICAgICAgICAgIGV4Y2VwdCBWYWx1ZUVycm9yOiBhcGkubG9nKGYiICDimqAg6Lez6L+H6Z2e5rOV5pWw5YC8IFt7Y25fbGJsfV06IHtyYXdfdn0iKTsgY29udGludWU=
+b64:ICAgICAgICAgICAgICAgIGlmIGFicyhmbG9hdChudikgLSBmbG9hdChvcmlnX3YpKSA8IDFlLTU6IGNvbnRpbnVl
+b64:ICAgICAgICAgICAgICAgIGJ5X2V4cC5zZXRkZWZhdWx0KChlaSwgb2JqX25tKSwgW10pLmFwcGVuZCh7ImtpbmQiOiAic2NhbGFyIiwgInJvd19pZHgiOiAtMSwgInByb3AiOiBwcm9wX25tLCAiY3VyX3ZhbCI6IF9mbXRfdihvcmlnX3YsIGlzX2ludCksICJuZXdfdmFsIjogX2ZtdF92KG52LCBpc19pbnQpLCAib2JqX25hbWUiOiBvYmpfbm19KQ==
+b64:ICAgICAgICBpZiBub3QgYnlfZXhwOiBhcGkubG9nKGYiICDimqAg6Lez6L+HIHtibn06IOaJgOacieWPguaVsOWdh+S4juWOn+eJiOS4gOiHtO+8jOaXoOmcgOWGmeWFpSIpOyBjb250aW51ZQ==
+b64:ICAgICAgICBpZiBhbGwoYXBpLnBhdGNoX2ZpbGUocmVsX3AsIHNyY19mcCwgb3BzLCB0aWVyPTEsIGV4cF9pZHg9ZWksIG9ial9uYW1lPW9ial9ubSkgZm9yIChlaSwgb2JqX25tKSwgb3BzIGluIGJ5X2V4cC5pdGVtcygpKTo=
+b64:ICAgICAgICAgICAgb2tfY250ICs9IDE7IGFwaS5sb2coZiIgIOKchSDlt7LlhpnlhaUge2Jufe+8iOS/ruaUuSB7c3VtKGxlbih2KSBmb3IgdiBpbiBieV9leHAudmFsdWVzKCkpfSDpobnvvIkiKQ==
+b64:ICAgICAgICBhcGkucHJvZ3Jlc3MoaW50KGlkeCAqIDEwMCAvIG1heCgxLCBsZW4oYXBpLnRhcmdldHMpKSkp
+b64:ICAgIHJldHVybiBva19jbnQ=
+[信息]
+名称 = 工程师全武器专项
+b64:5YiG57G7ID0g6IGM5Lia5LiO6KOF5aSH
+b64:6K+05piOID0g6LCD6IqC5bel56iL5biI5YWo6YOoNuasvuS4u+WJr+atpuWZqO+8iOeWo+eMqkF1dG8gMjEw44CBU3R1YmJ55LyP54m55Yay6ZSL5p6q44CBTE9LLTHmmbrog73mraXmnqrjgIHmt7HmoLg0ME1N5qa05by55Y+R5bCE5Zmo44CB562J56a75a2Q5YiH5Ymy5Zmo44CB5b+D55+z6IGa6IO954Ku77yJ5qC45b+D5LiO54m55q6K5py65Yi25pWw5YC8
 
-[]
- = true
- = FSD\Content\WeaponsNTools
- = WPN_CombatShotgun.uasset, WPN_SMG_OneHand.uasset, WPN_LockOnRifle.uasset, WPN_GrenadeLauncher.uasset, WPN_LineCutter.uasset, WPN_HeavyParticleCannon.uasset
- =
+[扫描]
+b64:6Ieq5Yqo5omr5o+PID0gdHJ1ZQ==
+b64:55uu5b2VID0gRlNEXENvbnRlbnRcV2VhcG9uc05Ub29scw==
+b64:5YyF5ZCr5YmN57yAID0gV1BOX0NvbWJhdFNob3RndW4udWFzc2V0LCBXUE5fU01HX09uZUhhbmQudWFzc2V0LCBXUE5fTG9ja09uUmlmbGUudWFzc2V0LCBXUE5fR3JlbmFkZUxhdW5jaGVyLnVhc3NldCwgV1BOX0xpbmVDdXR0ZXIudWFzc2V0LCBXUE5fSGVhdnlQYXJ0aWNsZUNhbm5vbi51YXNzZXQ=
+b64:6buY6K6k562b6YCJID0g
 
-[]
-wpn_combatshotgun = “”210  ()
-wpn_smg_onehand = “” ()
-wpn_lockonrifle = LOK-1  ()
-wpn_grenadelauncher =  40MM  ()
-wpn_linecutter =  ()
-wpn_heavyparticlecannon =  ()
+[名称映射]
+b64:d3BuX2NvbWJhdHNob3RndW4gPSDigJznlqPnjKrigJ0yMTAg6Ieq5Yqo6Zyw5by55p6qICjlt6XnqIvluIjkuLvmrablmagp
+b64:d3BuX3NtZ19vbmVoYW5kID0g4oCc55m+5LiH4oCd5LyP54m55b6u5Z6L5Yay6ZSL5p6qICjlt6XnqIvluIjkuLvmrablmagp
+b64:d3BuX2xvY2tvbnJpZmxlID0gTE9LLTEg5pm66IO95q2l5p6qICjlt6XnqIvluIjkuLvmrablmagp
+b64:d3BuX2dyZW5hZGVsYXVuY2hlciA9IOa3seaguCA0ME1NIOS+v+aQuuW8j+amtOW8ueWPkeWwhOWZqCAo5bel56iL5biI5Ymv5q2m5ZmoKQ==
+b64:d3BuX2xpbmVjdXR0ZXIgPSDnrYnnprvlrZDliIflibLlmaggKOW3peeoi+W4iOWJr+atpuWZqCk=
+b64:d3BuX2hlYXZ5cGFydGljbGVjYW5ub24gPSDlv4Pnn7PogZrog73ngq4gKOW3peeoi+W4iOWJr+atpuWZqCk=
 
-[]
-max_ammo = text |  |
-clip_size = text |  |
-rate_of_fire = text |  |
-reload_dur = text |  |
-damage = text |  |
-bullets_per_shot = text |  |
-sg_spread = text |  |
-ricochet_rng = text |  |
-pump_delay = text |  |
-stagger_chance = text |  |
-stagger_wp_only = select:,true,false |  |
-equip_dur = text |  |
-hpc_aoe_dmg = text |  |
-hpc_aoe_rad = text |  |
-hpc_chargeup = text |  |
-cancel_cost = text |  |
-move_rate_use = text |  |
-beam_width = text |  |
-boost_cost = text |  |
-flame_life = text |  |
-homing_steer = text |  |
-exp_goodbye_delay = text |  |
-max_targets = text |  |
-lock_time = text |  |
-lock_shot_gap = text |  |
-max_lock_rng = text |  |
-max_lock_deg = text |  |
-lok_aoe_dmg = text |  |
-fear_rng = text |  |
-armor_mult = text |  |
-elec_chance = text |  |
-aoe_elec_rng = text |  |
-smg_spread = text |  |
-[]
-_SPEC = [
-    ("max_ammo", ["MaxAmmo"], "", {"wpn_combatshotgun", "wpn_smg_onehand", "wpn_lockonrifle", "wpn_grenadelauncher", "wpn_linecutter", "wpn_heavyparticlecannon"}, "IntPropertyData", "int"),
-    ("clip_size", ["ClipSize"], "", {"wpn_combatshotgun", "wpn_smg_onehand", "wpn_lockonrifle", "wpn_grenadelauncher", "wpn_linecutter", "wpn_heavyparticlecannon"}, "IntPropertyData", "int"),
-    ("rate_of_fire", ["RateOfFire"], "", {"wpn_combatshotgun", "wpn_smg_onehand", "wpn_grenadelauncher", "wpn_linecutter"}, "FloatPropertyData", "float"),
-    ("reload_dur", ["ReloadDuration"], "", {"wpn_combatshotgun", "wpn_smg_onehand", "wpn_lockonrifle", "wpn_grenadelauncher", "wpn_linecutter", "wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("damage", ["Damage"], "", {"wpn_combatshotgun", "wpn_smg_onehand"}, "FloatPropertyData", "float"),
-    ("bullets_per_shot", ["BulletsPerShot"], "", {"wpn_combatshotgun"}, "IntPropertyData", "int"),
-    ("sg_spread", ["MinSpread", "MaxSpread", "MaxHorizontalSpread", "MaxVerticalSpread"], "", {"wpn_combatshotgun"}, "FloatPropertyData", "float"),
-    ("ricochet_rng", ["RicochetMaxRange"], "", {"wpn_combatshotgun"}, "FloatPropertyData", "float"),
-    ("pump_delay", ["PumpDelay"], "", {"wpn_combatshotgun"}, "FloatPropertyData", "float"),
-    ("stagger_chance", ["StaggerChance"], "", {"wpn_combatshotgun"}, "FloatPropertyData", "float"),
-    ("stagger_wp_only", ["StaggerOnlyOnWeakpointHit"], "", {"wpn_combatshotgun"}, "BoolPropertyData", "bool"),
-    ("equip_dur", ["EquipDuration"], "", {"wpn_grenadelauncher", "wpn_linecutter"}, "FloatPropertyData", "float"),
-    ("hpc_aoe_dmg", ["Damage", "RadialDamage"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("hpc_aoe_rad", ["DamageRadius", "MaxDamageRadius"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("hpc_chargeup", ["ChargeUpTime"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("cancel_cost", ["CancelCostPercentage"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("move_rate_use", ["MovementRateWhileUsing"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("beam_width", ["NormalBeamWidth", "BulkyBeamWidth"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("boost_cost", ["BoostExtraAmmoCost"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("flame_life", ["FlameLifetime"], "", {"wpn_heavyparticlecannon"}, "FloatPropertyData", "float"),
-    ("homing_steer", ["HomingSteeringStrength"], "", {"wpn_linecutter"}, "FloatPropertyData", "float"),
-    ("exp_goodbye_delay", ["MinExplosiveGoodbyeActivationTimme"], "", {"wpn_linecutter"}, "FloatPropertyData", "float"),
-    ("max_targets", ["MaxTargets"], "", {"wpn_lockonrifle"}, "IntPropertyData", "int"),
-    ("lock_time", ["LockOnTime"], "", {"wpn_lockonrifle"}, "FloatPropertyData", "float"),
-    ("lock_shot_gap", ["TimeBetweenLockedShots"], "", {"wpn_lockonrifle"}, "FloatPropertyData", "float"),
-    ("max_lock_rng", ["MaxLockOnRange"], "", {"wpn_lockonrifle"}, "FloatPropertyData", "float"),
-    ("max_lock_deg", ["MaxLockOnDegree"], "", {"wpn_lockonrifle"}, "FloatPropertyData", "float"),
-    ("lok_aoe_dmg", ["Damage", "RadialDamage"], "", {"wpn_lockonrifle"}, "FloatPropertyData", "float"),
-    ("fear_rng", ["FearRange"], "", {"wpn_lockonrifle"}, "FloatPropertyData", "float"),
-    ("armor_mult", ["ArmorDamageMultiplier"], "", {"wpn_smg_onehand"}, "FloatPropertyData", "float"),
-    ("elec_chance", ["Chance"], "", {"wpn_smg_onehand"}, "FloatPropertyData", "float"),
-    ("aoe_elec_rng", ["AoEStatusEffectRange"], "", {"wpn_smg_onehand"}, "FloatPropertyData", "float"),
-    ("smg_spread", ["SpreadPerShot", "MaxSpread", "MinSpreadWhenMoving", "MinSpreadWhenSprinting"], "", {"wpn_smg_onehand"}, "FloatPropertyData", "float"),
-]
+[参数]
+b64:bWF4X2FtbW8gPSB0ZXh0IHwg5pyA5aSn5aSH5by56YePIHwg
+b64:Y2xpcF9zaXplID0gdGV4dCB8IOW8ueWMo+WuuemHjyB8IA==
+b64:cmF0ZV9vZl9maXJlID0gdGV4dCB8IOWfuuehgOWwhOmAnyB8IA==
+b64:cmVsb2FkX2R1ciA9IHRleHQgfCDmjaLlvLnogJfml7YgfCA=
+b64:ZGFtYWdlID0gdGV4dCB8IOWfuuehgOS8pOWusyB8IA==
+b64:YnVsbGV0c19wZXJfc2hvdCA9IHRleHQgfCDljZXlj5HlvLnkuLjmlbDph48gfCA=
+b64:c2dfc3ByZWFkID0gdGV4dCB8IOWfuuehgOS4juacgOWkp+aVo+W4gyB8IA==
+b64:cmljb2NoZXRfcm5nID0gdGV4dCB8IOi3s+W8uee0ouaVjOacgOWkp+i3neemuyB8IA==
+b64:cHVtcF9kZWxheSA9IHRleHQgfCDms7XliqjotoXpopHkuIrohpvogJfml7YgfCA=
+b64:c3RhZ2dlcl9jaGFuY2UgPSB0ZXh0IHwg5Y2V6aKX5by55Li456Gs55u05qaC546HIHwg
+b64:c3RhZ2dlcl93cF9vbmx5ID0gc2VsZWN0Oue7p+aJv+WOn+eJiCx0cnVlLGZhbHNlIHwg5LuF5byx54K56Kem5Y+R56Gs55u0IHwg57un5om/5Y6f54mI
+b64:ZXF1aXBfZHVyID0gdGV4dCB8IOWIh+aequaOj+WHuuiAl+aXtiB8IA==
+b64:aHBjX2FvZV9kbWcgPSB0ZXh0IHwg55u05Ye75LiO5rqF5bCE5Lyk5a6zIHwg
+b64:aHBjX2FvZV9yYWQgPSB0ZXh0IHwg5pyr56uv6IyD5Zu05rqF5bCE5Y2K5b6EIHwg
+b64:aHBjX2NoYXJnZXVwID0gdGV4dCB8IOW8gOacuumihOeDreiAl+aXtiB8IA==
+b64:Y2FuY2VsX2Nvc3QgPSB0ZXh0IHwg5o+Q5YmN5YGc54Gr5omj5by55q+U5L6LIHwg
+b64:bW92ZV9yYXRlX3VzZSA9IHRleHQgfCDlvIDngavnp7vliqjpgJ/luqbns7vmlbAgfCA=
+b64:YmVhbV93aWR0aCA9IHRleHQgfCDluLjop4TkuI7lop7ljovlhYnmnZ/lrr3luqYgfCA=
+b64:Ym9vc3RfY29zdCA9IHRleHQgfCDlop7ljovotoXpopHpop3lpJbogJflvLkgfCA=
+b64:ZmxhbWVfbGlmZSA9IHRleHQgfCDlnLDpnaLngbzng6flsqnmtYbmjIHnu63ml7bpl7QgfCA=
+b64:aG9taW5nX3N0ZWVyID0gdGV4dCB8IOWFieadn+WItuWvvOi9rOWQkeeBteaVj+W6piB8IA==
+b64:ZXhwX2dvb2RieWVfZGVsYXkgPSB0ZXh0IHwg5LqM5qyh5byV54iG5pyA55+t5bu26L+fIHwg
+b64:bWF4X3RhcmdldHMgPSB0ZXh0IHwg5pyA5aSn6ZSB5a6a55uu5qCH5oC75pWwIHwg
+b64:bG9ja190aW1lID0gdGV4dCB8IOWNleasoemUgeaVjOiAl+aXtiB8IA==
+b64:bG9ja19zaG90X2dhcCA9IHRleHQgfCDmnb7miYvov57lsITpl7TpmpTogJfml7YgfCA=
+b64:bWF4X2xvY2tfcm5nID0gdGV4dCB8IOacgOWkp+e0ouaVjOi3neemuyB8IA==
+b64:bWF4X2xvY2tfZGVnID0gdGV4dCB8IOeehOWHhuahhumUgeaVjOinkuW6piB8IA==
+b64:bG9rX2FvZV9kbWcgPSB0ZXh0IHwg55u05Ye75LiO5YyW5a2m54iG54K45Lyk5a6zIHwg
+b64:ZmVhcl9ybmcgPSB0ZXh0IHwg5ruh6ZSB5byA54Gr5oGQ5oOn6IyD5Zu0IHwg
+b64:YXJtb3JfbXVsdCA9IHRleHQgfCDnoLTnlLLkvKTlrrPlgI3njocgfCA=
+b64:ZWxlY19jaGFuY2UgPSB0ZXh0IHwg5Y2V5Y+R6Kem5Y+R5oSf55S15qaC546HIHwg
+b64:YW9lX2VsZWNfcm5nID0gdGV4dCB8IOi/numUgeeUteW8p+S8oOWvvOWNiuW+hCB8IA==
+b64:c21nX3NwcmVhZCA9IHRleHQgfCDmianmlaPkuI7ot5HlsITmlaPluIMgfCA=
+[脚本]
+b64:X1NQRUMgPSBb
+b64:ICAgICgibWF4X2FtbW8iLCBbIk1heEFtbW8iXSwgIuacgOWkp+Wkh+W8uemHjyIsIHsid3BuX2NvbWJhdHNob3RndW4iLCAid3BuX3NtZ19vbmVoYW5kIiwgIndwbl9sb2Nrb25yaWZsZSIsICJ3cG5fZ3JlbmFkZWxhdW5jaGVyIiwgIndwbl9saW5lY3V0dGVyIiwgIndwbl9oZWF2eXBhcnRpY2xlY2Fubm9uIn0sICJJbnRQcm9wZXJ0eURhdGEiLCAiaW50Iiks
+b64:ICAgICgiY2xpcF9zaXplIiwgWyJDbGlwU2l6ZSJdLCAi5by55Yyj5a656YePIiwgeyJ3cG5fY29tYmF0c2hvdGd1biIsICJ3cG5fc21nX29uZWhhbmQiLCAid3BuX2xvY2tvbnJpZmxlIiwgIndwbl9ncmVuYWRlbGF1bmNoZXIiLCAid3BuX2xpbmVjdXR0ZXIiLCAid3BuX2hlYXZ5cGFydGljbGVjYW5ub24ifSwgIkludFByb3BlcnR5RGF0YSIsICJpbnQiKSw=
+b64:ICAgICgicmF0ZV9vZl9maXJlIiwgWyJSYXRlT2ZGaXJlIl0sICLln7rnoYDlsITpgJ8iLCB7Indwbl9jb21iYXRzaG90Z3VuIiwgIndwbl9zbWdfb25laGFuZCIsICJ3cG5fZ3JlbmFkZWxhdW5jaGVyIiwgIndwbl9saW5lY3V0dGVyIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgicmVsb2FkX2R1ciIsIFsiUmVsb2FkRHVyYXRpb24iXSwgIuaNouW8ueiAl+aXtiIsIHsid3BuX2NvbWJhdHNob3RndW4iLCAid3BuX3NtZ19vbmVoYW5kIiwgIndwbl9sb2Nrb25yaWZsZSIsICJ3cG5fZ3JlbmFkZWxhdW5jaGVyIiwgIndwbl9saW5lY3V0dGVyIiwgIndwbl9oZWF2eXBhcnRpY2xlY2Fubm9uIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgiZGFtYWdlIiwgWyJEYW1hZ2UiXSwgIuWfuuehgOS8pOWusyIsIHsid3BuX2NvbWJhdHNob3RndW4iLCAid3BuX3NtZ19vbmVoYW5kIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgiYnVsbGV0c19wZXJfc2hvdCIsIFsiQnVsbGV0c1BlclNob3QiXSwgIuWNleWPkeW8ueS4uOaVsOmHjyIsIHsid3BuX2NvbWJhdHNob3RndW4ifSwgIkludFByb3BlcnR5RGF0YSIsICJpbnQiKSw=
+b64:ICAgICgic2dfc3ByZWFkIiwgWyJNaW5TcHJlYWQiLCAiTWF4U3ByZWFkIiwgIk1heEhvcml6b250YWxTcHJlYWQiLCAiTWF4VmVydGljYWxTcHJlYWQiXSwgIuWfuuehgOS4juacgOWkp+aVo+W4gyIsIHsid3BuX2NvbWJhdHNob3RndW4ifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgicmljb2NoZXRfcm5nIiwgWyJSaWNvY2hldE1heFJhbmdlIl0sICLot7PlvLnntKLmlYzmnIDlpKfot53nprsiLCB7Indwbl9jb21iYXRzaG90Z3VuIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgicHVtcF9kZWxheSIsIFsiUHVtcERlbGF5Il0sICLms7XliqjotoXpopHkuIrohpvogJfml7YiLCB7Indwbl9jb21iYXRzaG90Z3VuIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgic3RhZ2dlcl9jaGFuY2UiLCBbIlN0YWdnZXJDaGFuY2UiXSwgIuWNlemil+W8ueS4uOehrOebtOamgueOhyIsIHsid3BuX2NvbWJhdHNob3RndW4ifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgic3RhZ2dlcl93cF9vbmx5IiwgWyJTdGFnZ2VyT25seU9uV2Vha3BvaW50SGl0Il0sICLku4XlvLHngrnop6blj5Hnoaznm7QiLCB7Indwbl9jb21iYXRzaG90Z3VuIn0sICJCb29sUHJvcGVydHlEYXRhIiwgImJvb2wiKSw=
+b64:ICAgICgiZXF1aXBfZHVyIiwgWyJFcXVpcER1cmF0aW9uIl0sICLliIfmnqrmjo/lh7rogJfml7YiLCB7Indwbl9ncmVuYWRlbGF1bmNoZXIiLCAid3BuX2xpbmVjdXR0ZXIifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgiaHBjX2FvZV9kbWciLCBbIkRhbWFnZSIsICJSYWRpYWxEYW1hZ2UiXSwgIuebtOWHu+S4jua6heWwhOS8pOWusyIsIHsid3BuX2hlYXZ5cGFydGljbGVjYW5ub24ifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgiaHBjX2FvZV9yYWQiLCBbIkRhbWFnZVJhZGl1cyIsICJNYXhEYW1hZ2VSYWRpdXMiXSwgIuacq+err+iMg+WbtOa6heWwhOWNiuW+hCIsIHsid3BuX2hlYXZ5cGFydGljbGVjYW5ub24ifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgiaHBjX2NoYXJnZXVwIiwgWyJDaGFyZ2VVcFRpbWUiXSwgIuW8gOacuumihOeDreiAl+aXtiIsIHsid3BuX2hlYXZ5cGFydGljbGVjYW5ub24ifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgiY2FuY2VsX2Nvc3QiLCBbIkNhbmNlbENvc3RQZXJjZW50YWdlIl0sICLmj5DliY3lgZzngavmiaPlvLnmr5TkvosiLCB7Indwbl9oZWF2eXBhcnRpY2xlY2Fubm9uIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgibW92ZV9yYXRlX3VzZSIsIFsiTW92ZW1lbnRSYXRlV2hpbGVVc2luZyJdLCAi5byA54Gr56e75Yqo6YCf5bqm57O75pWwIiwgeyJ3cG5faGVhdnlwYXJ0aWNsZWNhbm5vbiJ9LCAiRmxvYXRQcm9wZXJ0eURhdGEiLCAiZmxvYXQiKSw=
+b64:ICAgICgiYmVhbV93aWR0aCIsIFsiTm9ybWFsQmVhbVdpZHRoIiwgIkJ1bGt5QmVhbVdpZHRoIl0sICLluLjop4TkuI7lop7ljovlhYnmnZ/lrr3luqYiLCB7Indwbl9oZWF2eXBhcnRpY2xlY2Fubm9uIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgiYm9vc3RfY29zdCIsIFsiQm9vc3RFeHRyYUFtbW9Db3N0Il0sICLlop7ljovotoXpopHpop3lpJbogJflvLkiLCB7Indwbl9oZWF2eXBhcnRpY2xlY2Fubm9uIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgiZmxhbWVfbGlmZSIsIFsiRmxhbWVMaWZldGltZSJdLCAi5Zyw6Z2i54G854On5bKp5rWG5oyB57ut5pe26Ze0IiwgeyJ3cG5faGVhdnlwYXJ0aWNsZWNhbm5vbiJ9LCAiRmxvYXRQcm9wZXJ0eURhdGEiLCAiZmxvYXQiKSw=
+b64:ICAgICgiaG9taW5nX3N0ZWVyIiwgWyJIb21pbmdTdGVlcmluZ1N0cmVuZ3RoIl0sICLlhYnmnZ/liLblr7zovazlkJHngbXmlY/luqYiLCB7Indwbl9saW5lY3V0dGVyIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgiZXhwX2dvb2RieWVfZGVsYXkiLCBbIk1pbkV4cGxvc2l2ZUdvb2RieWVBY3RpdmF0aW9uVGltbWUiXSwgIuS6jOasoeW8leeIhuacgOefreW7tui/nyIsIHsid3BuX2xpbmVjdXR0ZXIifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgibWF4X3RhcmdldHMiLCBbIk1heFRhcmdldHMiXSwgIuacgOWkp+mUgeWumuebruagh+aAu+aVsCIsIHsid3BuX2xvY2tvbnJpZmxlIn0sICJJbnRQcm9wZXJ0eURhdGEiLCAiaW50Iiks
+b64:ICAgICgibG9ja190aW1lIiwgWyJMb2NrT25UaW1lIl0sICLljZXmrKHplIHmlYzogJfml7YiLCB7Indwbl9sb2Nrb25yaWZsZSJ9LCAiRmxvYXRQcm9wZXJ0eURhdGEiLCAiZmxvYXQiKSw=
+b64:ICAgICgibG9ja19zaG90X2dhcCIsIFsiVGltZUJldHdlZW5Mb2NrZWRTaG90cyJdLCAi5p2+5omL6L+e5bCE6Ze06ZqU6ICX5pe2IiwgeyJ3cG5fbG9ja29ucmlmbGUifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgibWF4X2xvY2tfcm5nIiwgWyJNYXhMb2NrT25SYW5nZSJdLCAi5pyA5aSn57Si5pWM6Led56a7IiwgeyJ3cG5fbG9ja29ucmlmbGUifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgibWF4X2xvY2tfZGVnIiwgWyJNYXhMb2NrT25EZWdyZWUiXSwgIueehOWHhuahhumUgeaVjOinkuW6piIsIHsid3BuX2xvY2tvbnJpZmxlIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgibG9rX2FvZV9kbWciLCBbIkRhbWFnZSIsICJSYWRpYWxEYW1hZ2UiXSwgIuebtOWHu+S4juWMluWtpueIhueCuOS8pOWusyIsIHsid3BuX2xvY2tvbnJpZmxlIn0sICJGbG9hdFByb3BlcnR5RGF0YSIsICJmbG9hdCIpLA==
+b64:ICAgICgiZmVhcl9ybmciLCBbIkZlYXJSYW5nZSJdLCAi5ruh6ZSB5byA54Gr5oGQ5oOn6IyD5Zu0IiwgeyJ3cG5fbG9ja29ucmlmbGUifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgiYXJtb3JfbXVsdCIsIFsiQXJtb3JEYW1hZ2VNdWx0aXBsaWVyIl0sICLnoLTnlLLkvKTlrrPlgI3njociLCB7Indwbl9zbWdfb25laGFuZCJ9LCAiRmxvYXRQcm9wZXJ0eURhdGEiLCAiZmxvYXQiKSw=
+b64:ICAgICgiZWxlY19jaGFuY2UiLCBbIkNoYW5jZSJdLCAi5Y2V5Y+R6Kem5Y+R5oSf55S15qaC546HIiwgeyJ3cG5fc21nX29uZWhhbmQifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgiYW9lX2VsZWNfcm5nIiwgWyJBb0VTdGF0dXNFZmZlY3RSYW5nZSJdLCAi6L+e6ZSB55S15byn5Lyg5a+85Y2K5b6EIiwgeyJ3cG5fc21nX29uZWhhbmQifSwgIkZsb2F0UHJvcGVydHlEYXRhIiwgImZsb2F0Iiks
+b64:ICAgICgic21nX3NwcmVhZCIsIFsiU3ByZWFkUGVyU2hvdCIsICJNYXhTcHJlYWQiLCAiTWluU3ByZWFkV2hlbk1vdmluZyIsICJNaW5TcHJlYWRXaGVuU3ByaW50aW5nIl0sICLmianmlaPkuI7ot5HlsITmlaPluIMiLCB7Indwbl9zbWdfb25laGFuZCJ9LCAiRmxvYXRQcm9wZXJ0eURhdGEiLCAiZmxvYXQiKSw=
+b64:XQ==
 
-def _stem_of(fn):
-    s = str(fn or "").replace("\\", "/").strip().split("/")[-1]
-    return os.path.splitext(s)[0].strip().lower()
+b64:ZGVmIF9zdGVtX29mKGZuKTo=
+b64:ICAgIHMgPSBzdHIoZm4gb3IgIiIpLnJlcGxhY2UoIlxcIiwgIi8iKS5zdHJpcCgpLnNwbGl0KCIvIilbLTFd
+b64:ICAgIHJldHVybiBvcy5wYXRoLnNwbGl0ZXh0KHMpWzBdLnN0cmlwKCkubG93ZXIoKQ==
 
-def _fmt_v(v, kind):
-    if kind == "bool": return "true" if bool(v) else "false"
-    if kind == "int": return str(int(round(float(v))))
-    return f"{round(float(v), 4):g}"
+b64:ZGVmIF9mbXRfdih2LCBraW5kKTo=
+b64:ICAgIGlmIGtpbmQgPT0gImJvb2wiOiByZXR1cm4gInRydWUiIGlmIGJvb2wodikgZWxzZSAiZmFsc2Ui
+b64:ICAgIGlmIGtpbmQgPT0gImludCI6IHJldHVybiBzdHIoaW50KHJvdW5kKGZsb2F0KHYpKSkp
+b64:ICAgIHJldHVybiBmIntyb3VuZChmbG9hdCh2KSwgNCk6Z30i
 
-def _parse_v(raw_s, kind):
-    s = raw_s.strip().lower()
-    if kind == "bool":
-        if s in ("true", "1", "yes", "on", ""): return True
-        if s in ("false", "0", "no", "off", ""): return False
-        raise ValueError("bool")
-    return int(round(float(s))) if kind == "int" else round(float(s), 4)
-def _scan_weapon(jd, stem):
-    found = {}
-    active = [s for s in _SPEC if stem in s[3]]
-    prop_lookup = {}
-    for pk, prop_list, _, _, _, kind in active:
-        for pn in prop_list:
-            prop_lookup.setdefault(pn, []).append((pk, kind))
-    for ei, ex in enumerate(jd.get("Exports") or [], 1):
-        obj_nm = str(ex.get("ObjectName", "")).strip()
-        def _walk(nd):
-            if isinstance(nd, dict):
-                nm = nd.get("Name")
-                if nm in prop_lookup and "Value" in nd:
-                    val = nd["Value"]
-                    for pk, kind in prop_lookup[nm]:
-                        ok_t = isinstance(val, bool) if kind == "bool" else (isinstance(val, (int, float)) and not isinstance(val, bool))
-                        if ok_t:
-                            found.setdefault(pk, []).append((ei, obj_nm, nm, val))
-                for k, v in nd.items():
-                    if k != "Name": _walk(v)
-            elif isinstance(nd, list):
-                for it in nd: _walk(it)
-        _walk(ex.get("Data") or [])
-    return found
+b64:ZGVmIF9wYXJzZV92KHJhd19zLCBraW5kKTo=
+b64:ICAgIHMgPSByYXdfcy5zdHJpcCgpLmxvd2VyKCk=
+b64:ICAgIGlmIGtpbmQgPT0gImJvb2wiOg==
+b64:ICAgICAgICBpZiBzIGluICgidHJ1ZSIsICIxIiwgInllcyIsICJvbiIsICLmmK8iKTogcmV0dXJuIFRydWU=
+b64:ICAgICAgICBpZiBzIGluICgiZmFsc2UiLCAiMCIsICJubyIsICJvZmYiLCAi5ZCmIik6IHJldHVybiBGYWxzZQ==
+b64:ICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJib29sIik=
+b64:ICAgIHJldHVybiBpbnQocm91bmQoZmxvYXQocykpKSBpZiBraW5kID09ICJpbnQiIGVsc2Ugcm91bmQoZmxvYXQocyksIDQp
+b64:ZGVmIF9zY2FuX3dlYXBvbihqZCwgc3RlbSk6
+b64:ICAgIGZvdW5kID0ge30=
+b64:ICAgIGFjdGl2ZSA9IFtzIGZvciBzIGluIF9TUEVDIGlmIHN0ZW0gaW4gc1szXV0=
+b64:ICAgIHByb3BfbG9va3VwID0ge30=
+b64:ICAgIGZvciBwaywgcHJvcF9saXN0LCBfLCBfLCBfLCBraW5kIGluIGFjdGl2ZTo=
+b64:ICAgICAgICBmb3IgcG4gaW4gcHJvcF9saXN0Og==
+b64:ICAgICAgICAgICAgcHJvcF9sb29rdXAuc2V0ZGVmYXVsdChwbiwgW10pLmFwcGVuZCgocGssIGtpbmQpKQ==
+b64:ICAgIGZvciBlaSwgZXggaW4gZW51bWVyYXRlKGpkLmdldCgiRXhwb3J0cyIpIG9yIFtdLCAxKTo=
+b64:ICAgICAgICBvYmpfbm0gPSBzdHIoZXguZ2V0KCJPYmplY3ROYW1lIiwgIiIpKS5zdHJpcCgp
+b64:ICAgICAgICBkZWYgX3dhbGsobmQpOg==
+b64:ICAgICAgICAgICAgaWYgaXNpbnN0YW5jZShuZCwgZGljdCk6
+b64:ICAgICAgICAgICAgICAgIG5tID0gbmQuZ2V0KCJOYW1lIik=
+b64:ICAgICAgICAgICAgICAgIGlmIG5tIGluIHByb3BfbG9va3VwIGFuZCAiVmFsdWUiIGluIG5kOg==
+b64:ICAgICAgICAgICAgICAgICAgICB2YWwgPSBuZFsiVmFsdWUiXQ==
+b64:ICAgICAgICAgICAgICAgICAgICBmb3IgcGssIGtpbmQgaW4gcHJvcF9sb29rdXBbbm1dOg==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgb2tfdCA9IGlzaW5zdGFuY2UodmFsLCBib29sKSBpZiBraW5kID09ICJib29sIiBlbHNlIChpc2luc3RhbmNlKHZhbCwgKGludCwgZmxvYXQpKSBhbmQgbm90IGlzaW5zdGFuY2UodmFsLCBib29sKSk=
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgaWYgb2tfdDo=
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgICAgIGZvdW5kLnNldGRlZmF1bHQocGssIFtdKS5hcHBlbmQoKGVpLCBvYmpfbm0sIG5tLCB2YWwpKQ==
+b64:ICAgICAgICAgICAgICAgIGZvciBrLCB2IGluIG5kLml0ZW1zKCk6
+b64:ICAgICAgICAgICAgICAgICAgICBpZiBrICE9ICJOYW1lIjogX3dhbGsodik=
+b64:ICAgICAgICAgICAgZWxpZiBpc2luc3RhbmNlKG5kLCBsaXN0KTo=
+b64:ICAgICAgICAgICAgICAgIGZvciBpdCBpbiBuZDogX3dhbGsoaXQp
+b64:ICAgICAgICBfd2FsayhleC5nZXQoIkRhdGEiKSBvciBbXSk=
+b64:ICAgIHJldHVybiBmb3VuZA==
 
-def preview(api):
-    stem = _stem_of(api.filename)
-    found = _scan_weapon(api.json, stem)
-    act_k, det, hits = set(), {}, []
-    for pk, prop_list, cn_lbl, stems, _, kind in _SPEC:
-        if stem not in stems: continue
-        act_k.add(pk)
-        if pk in found:
-            _, _, prop_nm, orig_v = found[pk][0]
-            vs = _fmt_v(orig_v, kind)
-            det[pk] = vs
-            api.set_placeholder(pk, f": {vs}")
-            hits.append(f"• {cn_lbl} ({prop_nm}) = {vs}")
-        else:
-            api.set_placeholder(pk, ": ()")
-            hits.append(f"• {cn_lbl} ({prop_list[0]}) = ")
-    return act_k, det, hits
+b64:ZGVmIHByZXZpZXcoYXBpKTo=
+b64:ICAgIHN0ZW0gPSBfc3RlbV9vZihhcGkuZmlsZW5hbWUp
+b64:ICAgIGZvdW5kID0gX3NjYW5fd2VhcG9uKGFwaS5qc29uLCBzdGVtKQ==
+b64:ICAgIGFjdF9rLCBkZXQsIGhpdHMgPSBzZXQoKSwge30sIFtd
+b64:ICAgIGZvciBwaywgcHJvcF9saXN0LCBjbl9sYmwsIHN0ZW1zLCBfLCBraW5kIGluIF9TUEVDOg==
+b64:ICAgICAgICBpZiBzdGVtIG5vdCBpbiBzdGVtczogY29udGludWU=
+b64:ICAgICAgICBhY3Rfay5hZGQocGsp
+b64:ICAgICAgICBpZiBwayBpbiBmb3VuZDo=
+b64:ICAgICAgICAgICAgXywgXywgcHJvcF9ubSwgb3JpZ192ID0gZm91bmRbcGtdWzBd
+b64:ICAgICAgICAgICAgdnMgPSBfZm10X3Yob3JpZ192LCBraW5kKQ==
+b64:ICAgICAgICAgICAgZGV0W3BrXSA9IHZz
+b64:ICAgICAgICAgICAgYXBpLnNldF9wbGFjZWhvbGRlcihwaywgZiLljp/niYg6IHt2c30iKQ==
+b64:ICAgICAgICAgICAgaGl0cy5hcHBlbmQoZiLigKIge2NuX2xibH0gKHtwcm9wX25tfSkgPSB7dnN9Iik=
+b64:ICAgICAgICBlbHNlOg==
+b64:ICAgICAgICAgICAgYXBpLnNldF9wbGFjZWhvbGRlcihwaywgIuWOn+eJiDog5pyq5pi+5byP5a2Y5YKoKOe7p+aJv+eItuexuykiKQ==
+b64:ICAgICAgICAgICAgaGl0cy5hcHBlbmQoZiLigKIge2NuX2xibH0gKHtwcm9wX2xpc3RbMF19KSA9IOacquaYvuW8j+WtmOWCqCIp
+b64:ICAgIHJldHVybiBhY3RfaywgZGV0LCBoaXRz
 
-def run(api):
-    ok_cnt = 0
-    for idx, (rel_p, src_fp) in enumerate(api.targets, 1):
-        bn = os.path.basename(src_fp); stem = _stem_of(bn)
-        jd = api.load_json(src_fp)
-        if not isinstance(jd, dict): api.log(f"  ❌ : {bn}"); continue
-        exps = jd.get("Exports") or []
-        cdo_i, cdo_e = next(((i, e) for i, e in enumerate(exps, 1) if str(e.get("ObjectName", "")).startswith("Default__")), (1, exps[0] if exps else {}))
-        cdo_nm = str(cdo_e.get("ObjectName", "")).strip()
-        found, by_exp = _scan_weapon(jd, stem), {}
-        for pk, prop_list, cn_lbl, stems, u_type, kind in _SPEC:
-            if stem not in stems: continue
-            raw_s = str(api.params.get(pk, "")).strip()
-            if raw_s == "": raw_s = ""
-            if raw_s == "":
-                if pk in found:
-                    for ei, obj_nm, prop_nm, orig_v in found[pk]:
-                        vs = _fmt_v(orig_v, kind)
-                        by_exp.setdefault((ei, obj_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": vs, "new_val": vs, "obj_name": obj_nm})
-                else:
-                    for prop_nm in prop_list:
-                        by_exp.setdefault((cdo_i, cdo_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": "", "new_val": "<>", "obj_name": cdo_nm})
-                continue
-            try: nv = _parse_v(raw_s, kind)
-            except ValueError: api.log(f"  ⚠  [{cn_lbl}]: {raw_s}"); continue
-            nvs = _fmt_v(nv, kind)
-            if pk in found:
-                for ei, obj_nm, prop_nm, orig_v in found[pk]:
-                    ovs = _fmt_v(orig_v, kind)
-                    if ovs != nvs:
-                        by_exp.setdefault((ei, obj_nm), []).append({"kind": "scalar", "row_idx": -1, "prop": prop_nm, "cur_val": ovs, "new_val": nvs, "obj_name": obj_nm})
-            else:
-                for prop_nm in prop_list:
-                    raw_nd = {"$type": f"UAssetAPI.PropertyTypes.Objects.{u_type}, UAssetAPI", "Name": prop_nm, "ArrayIndex": 0, "IsZero": False, "PropertyTagFlags": "None", "PropertyTypeName": None, "PropertyGuid": None, "Value": nv}
-                    by_exp.setdefault((cdo_i, cdo_nm), []).append({"kind": "special", "sp_action": "ADD_PROP", "row_idx": -1, "prop": prop_nm, "new_val": nvs, "raw_new": raw_nd, "obj_name": cdo_nm})
-        if not by_exp: api.log(f"  ⚠  {bn}: "); continue
-        if all(api.patch_file(rel_p, src_fp, ops, tier=1, exp_idx=ei, obj_name=obj_nm) for (ei, obj_nm), ops in by_exp.items()):
-            ok_cnt += 1; api.log(f"  ✅  {bn} {sum(len(v) for v in by_exp.values())} ")
-        api.progress(int(idx * 100 / max(1, len(api.targets))))
-    return ok_cnt
-wpn_combatshotgun      = 
-wpn_smg_onehand        = 
-wpn_lockonrifle        = 
-wpn_grenadelauncher    = 
-wpn_linecutter         = 
-wpn_heavyparticlecannon= 
-wpn_combatshotgun = Auto Shotgun (Primary)
-wpn_lockonrifle    = Smart Rifle (Primary)
-说明 = \u8c03\u8282\u5de5\u7a0b\u5e08...
-wpn_combatshotgun = b64:4oCc55aj54yq4oCdMjEwIOiHquWKqOmcsOW8ueaeqiAo5bel56iL5biI5Li75q2m5ZmoKQ==
-wpn_smg_onehand = b64:4oCc55m+5LiH4oCd5LyP54m55b6u5Z6L5Yay6ZSL5p6qICjlt6XnqIvluIjkuLvmrablmagp
-wpn_lockonrifle = b64:TE9LLTEg5pm66IO95q2l5p6qICjlt6XnqIvluIjkuLvmrablmagp
-wpn_grenadelauncher = b64:5rex5qC4IDQwTU0g5L6/5pC65byP5qa05by55Y+R5bCE5ZmoICjlt6XnqIvluIjlia/mrablmagp
-wpn_linecutter = b64:562J56a75a2Q5YiH5Ymy5ZmoICjlt6XnqIvluIjlia/mrablmagp
-wpn_heavyparticlecannon = b64:5b+D55+z6IGa6IO954KuICjlt6XnqIvluIjlia/mrablmagp
+b64:ZGVmIHJ1bihhcGkpOg==
+b64:ICAgIG9rX2NudCA9IDA=
+b64:ICAgIGZvciBpZHgsIChyZWxfcCwgc3JjX2ZwKSBpbiBlbnVtZXJhdGUoYXBpLnRhcmdldHMsIDEpOg==
+b64:ICAgICAgICBibiA9IG9zLnBhdGguYmFzZW5hbWUoc3JjX2ZwKTsgc3RlbSA9IF9zdGVtX29mKGJuKQ==
+b64:ICAgICAgICBqZCA9IGFwaS5sb2FkX2pzb24oc3JjX2ZwKQ==
+b64:ICAgICAgICBpZiBub3QgaXNpbnN0YW5jZShqZCwgZGljdCk6IGFwaS5sb2coZiIgIOKdjCDop6PmnpDlpLHotKU6IHtibn0iKTsgY29udGludWU=
+b64:ICAgICAgICBleHBzID0gamQuZ2V0KCJFeHBvcnRzIikgb3IgW10=
+b64:ICAgICAgICBjZG9faSwgY2RvX2UgPSBuZXh0KCgoaSwgZSkgZm9yIGksIGUgaW4gZW51bWVyYXRlKGV4cHMsIDEpIGlmIHN0cihlLmdldCgiT2JqZWN0TmFtZSIsICIiKSkuc3RhcnRzd2l0aCgiRGVmYXVsdF9fIikpLCAoMSwgZXhwc1swXSBpZiBleHBzIGVsc2Uge30pKQ==
+b64:ICAgICAgICBjZG9fbm0gPSBzdHIoY2RvX2UuZ2V0KCJPYmplY3ROYW1lIiwgIiIpKS5zdHJpcCgp
+b64:ICAgICAgICBmb3VuZCwgYnlfZXhwID0gX3NjYW5fd2VhcG9uKGpkLCBzdGVtKSwge30=
+b64:ICAgICAgICBmb3IgcGssIHByb3BfbGlzdCwgY25fbGJsLCBzdGVtcywgdV90eXBlLCBraW5kIGluIF9TUEVDOg==
+b64:ICAgICAgICAgICAgaWYgc3RlbSBub3QgaW4gc3RlbXM6IGNvbnRpbnVl
+b64:ICAgICAgICAgICAgcmF3X3MgPSBzdHIoYXBpLnBhcmFtcy5nZXQocGssICIiKSkuc3RyaXAoKQ==
+b64:ICAgICAgICAgICAgaWYgcmF3X3MgPT0gIue7p+aJv+WOn+eJiCI6IHJhd19zID0gIiI=
+b64:ICAgICAgICAgICAgaWYgcmF3X3MgPT0gIiI6
+b64:ICAgICAgICAgICAgICAgIGlmIHBrIGluIGZvdW5kOg==
+b64:ICAgICAgICAgICAgICAgICAgICBmb3IgZWksIG9ial9ubSwgcHJvcF9ubSwgb3JpZ192IGluIGZvdW5kW3BrXTo=
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgdnMgPSBfZm10X3Yob3JpZ192LCBraW5kKQ==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgYnlfZXhwLnNldGRlZmF1bHQoKGVpLCBvYmpfbm0pLCBbXSkuYXBwZW5kKHsia2luZCI6ICJzY2FsYXIiLCAicm93X2lkeCI6IC0xLCAicHJvcCI6IHByb3Bfbm0sICJjdXJfdmFsIjogdnMsICJuZXdfdmFsIjogdnMsICJvYmpfbmFtZSI6IG9ial9ubX0p
+b64:ICAgICAgICAgICAgICAgIGVsc2U6
+b64:ICAgICAgICAgICAgICAgICAgICBmb3IgcHJvcF9ubSBpbiBwcm9wX2xpc3Q6
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgYnlfZXhwLnNldGRlZmF1bHQoKGNkb19pLCBjZG9fbm0pLCBbXSkuYXBwZW5kKHsia2luZCI6ICJzY2FsYXIiLCAicm93X2lkeCI6IC0xLCAicHJvcCI6IHByb3Bfbm0sICJjdXJfdmFsIjogIiIsICJuZXdfdmFsIjogIjzmlrDniYjlt7LliKDpmaQ+IiwgIm9ial9uYW1lIjogY2RvX25tfSk=
+b64:ICAgICAgICAgICAgICAgIGNvbnRpbnVl
+b64:ICAgICAgICAgICAgdHJ5OiBudiA9IF9wYXJzZV92KHJhd19zLCBraW5kKQ==
+b64:ICAgICAgICAgICAgZXhjZXB0IFZhbHVlRXJyb3I6IGFwaS5sb2coZiIgIOKaoCDot7Pov4fpnZ7ms5XmlbDlgLwgW3tjbl9sYmx9XToge3Jhd19zfSIpOyBjb250aW51ZQ==
+b64:ICAgICAgICAgICAgbnZzID0gX2ZtdF92KG52LCBraW5kKQ==
+b64:ICAgICAgICAgICAgaWYgcGsgaW4gZm91bmQ6
+b64:ICAgICAgICAgICAgICAgIGZvciBlaSwgb2JqX25tLCBwcm9wX25tLCBvcmlnX3YgaW4gZm91bmRbcGtdOg==
+b64:ICAgICAgICAgICAgICAgICAgICBvdnMgPSBfZm10X3Yob3JpZ192LCBraW5kKQ==
+b64:ICAgICAgICAgICAgICAgICAgICBpZiBvdnMgIT0gbnZzOg==
+b64:ICAgICAgICAgICAgICAgICAgICAgICAgYnlfZXhwLnNldGRlZmF1bHQoKGVpLCBvYmpfbm0pLCBbXSkuYXBwZW5kKHsia2luZCI6ICJzY2FsYXIiLCAicm93X2lkeCI6IC0xLCAicHJvcCI6IHByb3Bfbm0sICJjdXJfdmFsIjogb3ZzLCAibmV3X3ZhbCI6IG52cywgIm9ial9uYW1lIjogb2JqX25tfSk=
+b64:ICAgICAgICAgICAgZWxzZTo=
+b64:ICAgICAgICAgICAgICAgIGZvciBwcm9wX25tIGluIHByb3BfbGlzdDo=
+b64:ICAgICAgICAgICAgICAgICAgICByYXdfbmQgPSB7IiR0eXBlIjogZiJVQXNzZXRBUEkuUHJvcGVydHlUeXBlcy5PYmplY3RzLnt1X3R5cGV9LCBVQXNzZXRBUEkiLCAiTmFtZSI6IHByb3Bfbm0sICJBcnJheUluZGV4IjogMCwgIklzWmVybyI6IEZhbHNlLCAiUHJvcGVydHlUYWdGbGFncyI6ICJOb25lIiwgIlByb3BlcnR5VHlwZU5hbWUiOiBOb25lLCAiUHJvcGVydHlHdWlkIjogTm9uZSwgIlZhbHVlIjogbnZ9
+b64:ICAgICAgICAgICAgICAgICAgICBieV9leHAuc2V0ZGVmYXVsdCgoY2RvX2ksIGNkb19ubSksIFtdKS5hcHBlbmQoeyJraW5kIjogInNwZWNpYWwiLCAic3BfYWN0aW9uIjogIkFERF9QUk9QIiwgInJvd19pZHgiOiAtMSwgInByb3AiOiBwcm9wX25tLCAibmV3X3ZhbCI6IG52cywgInJhd19uZXciOiByYXdfbmQsICJvYmpfbmFtZSI6IGNkb19ubX0p
+b64:ICAgICAgICBpZiBub3QgYnlfZXhwOiBhcGkubG9nKGYiICDimqAg6Lez6L+HIHtibn06IOaJgOacieWPguaVsOWdh+S4juWOn+eJiOS4gOiHtO+8jOaXoOmcgOWGmeWFpSIpOyBjb250aW51ZQ==
+b64:ICAgICAgICBpZiBhbGwoYXBpLnBhdGNoX2ZpbGUocmVsX3AsIHNyY19mcCwgb3BzLCB0aWVyPTEsIGV4cF9pZHg9ZWksIG9ial9uYW1lPW9ial9ubSkgZm9yIChlaSwgb2JqX25tKSwgb3BzIGluIGJ5X2V4cC5pdGVtcygpKTo=
+b64:ICAgICAgICAgICAgb2tfY250ICs9IDE7IGFwaS5sb2coZiIgIOKchSDlt7LlhpnlhaUge2Jufe+8iOW6lOeUqCB7c3VtKGxlbih2KSBmb3IgdiBpbiBieV9leHAudmFsdWVzKCkpfSDpobnlsZ7mgKfop4TliJnvvIkiKQ==
+b64:ICAgICAgICBhcGkucHJvZ3Jlc3MoaW50KGlkeCAqIDEwMCAvIG1heCgxLCBsZW4oYXBpLnRhcmdldHMpKSkp
+b64:ICAgIHJldHVybiBva19jbnQ=
