@@ -1,0 +1,744 @@
+# -*- coding: utf-8 -*-
+"""
+赤焰：深色火焰主题（暗红熔岩），顶栏标签居中（tab_align=center）。
+- 按钮走引擎默认圆角样式（无自绘动效）。
+- 顶栏全权自绘：圆角标签 + 选中项底部火苗 + 整条熔岩渐变底线。
+导出契约（与其它主题一致）：底部导出 THEME_PACKS = {"主题名": (是否深色bool, 配置dict)}，
+由「主题外观」审核通过后注册。
+"""
+import math
+from PySide6.QtCore import Qt, QPointF, QRectF
+from PySide6.QtGui import QColor, QPen, QLinearGradient, QPainterPath
+from _UI引擎 import ensure_grid_tile, register_tab_fx
+
+_G_DK = ensure_grid_tile("chiyan_dk", (255, 90, 48, 22), 30, (255, 140, 70, 88), True)
+
+
+def _flame_path(x0: float, base_y: float, fw: float, fh: float, wob: float) -> QPainterPath:
+    """一条火舌：底部平、向上收成颤动的尖。"""
+    p = QPainterPath()
+    p.moveTo(x0, base_y)
+    p.cubicTo(x0 + fw * 0.12, base_y - fh * 0.40 * wob, x0 + fw * 0.30, base_y - fh * 0.74 * wob, x0 + fw * (0.46 + 0.08 * wob), base_y - fh * wob)
+    p.cubicTo(x0 + fw * 0.70, base_y - fh * 0.60 * wob, x0 + fw * 0.88, base_y - fh * 0.32 * wob, x0 + fw, base_y)
+    p.closeSubpath()
+    return p
+
+
+def _draw_flame_tabbar(out, tb, pos, anim_t, pal):
+    w, h, cur = tb.width(), tb.height(), tb.currentIndex()
+    ac, bd, card, btn, sub = QColor(pal.get("accent", "#FF5330")), QColor(pal.get("border", "#5A1F1A")), QColor(pal.get("card", "#1E0C0E")), QColor(pal.get("btn_bg", "#2C1210")), QColor(pal.get("sub", "#C08A7A"))
+    if bd.lightness() < 95: bd = bd.lighter(126)   # 暗底上提亮未选中描边
+    f = tb.font(); f.setBold(True); out.setFont(f); vert = pos in ("left", "right")
+    for i in range(tb.count()):
+        rc = tb.tabRect(i).adjusted(2, 1, -2, -2) if vert else tb.tabRect(i).adjusted(1, 2, -2, -2)
+        if rc.width() <= 6 or rc.height() <= 6: continue
+        sel = (i == cur)
+        p = QPainterPath(); p.addRoundedRect(QRectF(rc), 6.0, 6.0)
+        out.setPen(QPen(ac if sel else bd, 1.7 if sel else 1.0)); out.setBrush(card if sel else btn); out.drawPath(p)
+        if sel:
+            out.save(); out.setClipPath(p)
+            base = rc.bottom() + 1.0
+            for k in range(3):
+                seg = rc.width() / 3.0
+                fw = seg * (0.56 + 0.18 * math.sin(anim_t * 2.3 + k * 2.2))
+                cx = rc.left() + (k + 0.5) * seg + math.sin(anim_t * 2.9 + k * 1.9) * 3.5
+                fh = rc.height() * (0.24 + 0.09 * math.sin(anim_t * 3.6 + k * 2.7))
+                fp = _flame_path(cx - fw / 2.0, base, fw, max(2.0, fh), 0.86)
+                g = QLinearGradient(0, base - fh, 0, base)
+                c0, c1 = QColor(255, 226, 150), QColor(255, 96, 32)
+                c0.setAlpha(0); c1.setAlpha(185)
+                g.setColorAt(0.0, c0); g.setColorAt(1.0, c1)
+                out.setPen(Qt.NoPen); out.setBrush(g); out.drawPath(fp)
+            out.restore()
+            out.setPen(QPen(ac, 1.7)); out.setBrush(Qt.NoBrush); out.drawPath(p)
+        out.setPen(ac if sel else sub); out.drawText(rc, Qt.AlignCenter, tb.tabText(i))
+    y_l = h - 1.5 if pos == "top" else 1.5
+    lg = QLinearGradient(0, 0, w, 0); c0, c1 = QColor(ac), QColor(255, 196, 96)
+    c0.setAlpha(215); c1.setAlpha(240)
+    lg.setColorAt(0.0, c0); lg.setColorAt(0.5, c1); lg.setColorAt(1.0, c0)
+    out.setPen(QPen(lg, 1.8)); out.drawLine(QPointF(0, y_l), QPointF(w, y_l))
+
+
+register_tab_fx("chiyan_flame_tab", _draw_flame_tabbar)
+
+_CRIMSON_DARK = {
+    "bg": "#120608", "card": "#1E0C0E", "fg": "#FFEFE8", "sub": "#C08A7A",
+    "border": "#5A1F1A", "accent": "#FF5330", "btn_bg": "#2C1210", "btn_hover": "#3D1A14",
+    "card_radius": 8, "btn_radius": 6, "border_width": 1.4,
+    "tab_pos": "top", "tab_align": "center", "tab_style": "default", "tab_radius": 6,
+    "tab_custom_draw": True, "tab_fx": "chiyan_flame_tab",
+    "switch_shape": "pill",
+    "zone_in":  {"bg": "#2E1008", "hover": "#3F170C", "fg": "#FFC9A8", "sub": "#FF8A4C", "bd": "#FF5330"},
+    "zone_out": {"bg": "#2A1B06", "hover": "#3A2609", "fg": "#F7D289", "sub": "#E0A93F", "bd": "#C98A20"},
+    "zone_mid": {"bg": "#26100A", "hover": "#35170E", "fg": "#FFB790", "sub": "#F97316", "bd": "#EA580C"},
+    "zone_warn":{"bg": "#2E1608", "hover": "#42200C", "fg": "#FFD8A8", "sub": "#FFB05C", "bd": "#F97316"},
+    "step1": {"bg": "#2E1008", "hover": "#3F170C", "fg": "#FFC9A8", "sub": "#FF8A4C", "bd": "#FF5330"},
+    "step1_warn": {"bg": "#2E1608", "hover": "#42200C", "fg": "#FFD8A8", "sub": "#FFB05C", "bd": "#F97316"},
+    "step2": {"bg": "#2A0E12", "hover": "#3A1319", "fg": "#FFB3BC", "sub": "#F0556A", "bd": "#E11D48"},
+    "step2_warn": {"bg": "#3A0E14", "hover": "#4E131B", "fg": "#FFE0E4", "sub": "#FFB3BC", "bd": "#FF4D5E"},
+    "step3": {"bg": "#2A1B06", "hover": "#3A2609", "fg": "#F7D289", "sub": "#E0A93F", "bd": "#C98A20"},
+    "step3_warn": {"bg": "#3A0E14", "hover": "#4E131B", "fg": "#FFE0E4", "sub": "#FFB3BC", "bd": "#FF4D5E"},
+    "step4": {"bg": "#D93B16", "hover": "#F04A1E", "fg": "#FFFFFF", "sub": "#FFE0CF", "bd": "#FF7A45"},
+    "step4_warn": {"bg": "#9F1239", "hover": "#BE123C", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "extra_qss": f'QFrame#Card {{ background-color: #1E0C0E; background-image: url("{_G_DK}"); border: 1.4px solid #5A1F1A; }}',
+}
+
+THEME_PACKS = {
+    "赤焰·熔岩红": (True, _CRIMSON_DARK),
+}
+
+# -*- coding: utf-8 -*-
+
+META = {"名称": "主题·工业", "版本": "3.0", "顺序": 92}
+
+MECHA_DARK = {
+    # --- [静态配色与形状区] ---
+    "dark": True,
+    "bg": "#0B0E14",
+    "card": "#131722",
+    "fg": "#E2E8F0",
+    "sub": "#8B9BB4",
+    "border": "#2A3447",
+    "accent": "#F59E0B",
+    "btn_bg": "#1B2230",
+    "btn_hover": "#263042",
+    "btn_pressed": "#0F131C",
+    "card_radius": 2,
+    "btn_radius": 1,
+    "border_width": 1.6,
+    "switch_shape": "square",
+    # --- [动效引擎参数区] ---
+    "fx": { "pulse_speed": 1.45, "btn_gloss": False, },
+    "btn_grad": ["#D97706", "#F59E0B"],
+    "zone_in":  {"bg": "#1A160D", "hover": "#2B2210", "fg": "#FCD34D", "sub": "#F59E0B", "bd": "#D97706"},
+    "zone_out": {"bg": "#0D1F1D", "hover": "#132E2B", "fg": "#5EEAD4", "sub": "#14B8A6", "bd": "#0D9488"},
+    "zone_mid": {"bg": "#0D1F1D", "hover": "#132E2B", "fg": "#5EEAD4", "sub": "#14B8A6", "bd": "#0D9488"},
+    "zone_warn":{"bg": "#2B1114", "hover": "#3F171C", "fg": "#FDA4AF", "sub": "#F43F5E", "bd": "#E11D48"},
+    "step1":      {"bg": "#1C1912", "hover": "#2E2718", "fg": "#FDE68A", "sub": "#F59E0B", "bd": "#D97706"},
+    "step1_warn": {"bg": "#2B1114", "hover": "#42161B", "fg": "#FECDD3", "sub": "#FB7185", "bd": "#E11D48"},
+    "step2":      {"bg": "#111D2E", "hover": "#192B45", "fg": "#7DD3FC", "sub": "#38BDF8", "bd": "#0284C7"},
+    "step2_warn": {"bg": "#9F1239", "hover": "#BE123C", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step3":      {"bg": "#0E2220", "hover": "#153330", "fg": "#5EEAD4", "sub": "#2DD4BF", "bd": "#0D9488"},
+    "step3_warn": {"bg": "#9F1239", "hover": "#BE123C", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step4":      {"bg": "#D97706", "hover": "#F59E0B", "fg": "#0B0E14", "sub": "#FEF3C7", "bd": "#FBBF24"},
+    "step4_warn": {"bg": "#E11D48", "hover": "#F43F5E", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FDA4AF"},
+    "extra_qss": """
+        QGroupBox { border-top: 2px solid #F59E0B; border-left: 1px solid #2A3447; border-right: 1px solid #2A3447; border-bottom: 1px solid #2A3447; }
+        QGroupBox::title { color: #F59E0B; letter-spacing: 1px; }
+        QTabBar::tab { border-top: 2px solid transparent; letter-spacing: 0.5px; }
+        QTabBar::tab:selected { border-top: 2px solid #F59E0B; color: #FCD34D; background-color: #131722; }
+        QTableWidget, QPlainTextEdit { font-family: "Consolas", "Microsoft YaHei UI"; }
+        QHeaderView::section { border-bottom: 1.5px solid #F59E0B; color: #FBBF24; }
+    """
+}
+
+MECHA_LIGHT = {
+    # --- [静态配色与形状区] ---
+    "dark": False,
+    "bg": "#E5E9F0",
+    "card": "#F8FAFC",
+    "fg": "#0F172A",
+    "sub": "#475569",
+    "border": "#94A3B8",
+    "accent": "#EA580C",
+    "btn_bg": "#EEF2F6",
+    "btn_hover": "#E2E8F0",
+    "btn_pressed": "#CBD5E1",
+    "card_radius": 2,
+    "btn_radius": 1,
+    "border_width": 1.5,
+    "switch_shape": "square",
+    # --- [动效引擎参数区] ---
+    "fx": { "pulse_speed": 1.35, "btn_gloss": False, },
+    "btn_grad": ["#EA580C", "#F97316"],
+    "zone_in":  {"bg": "#FFF7ED", "hover": "#FFEDD5", "fg": "#9A3412", "sub": "#EA580C", "bd": "#F97316"},
+    "zone_out": {"bg": "#F0FDFA", "hover": "#CCFBF1", "fg": "#115E59", "sub": "#0D9488", "bd": "#14B8A6"},
+    "zone_mid": {"bg": "#F0FDFA", "hover": "#CCFBF1", "fg": "#115E59", "sub": "#0D9488", "bd": "#14B8A6"},
+    "zone_warn":{"bg": "#FFF1F2", "hover": "#FFE4E6", "fg": "#9F1239", "sub": "#E11D48", "bd": "#F43F5E"},
+    "step1":      {"bg": "#FFF7ED", "hover": "#FFEDD5", "fg": "#9A3412", "sub": "#EA580C", "bd": "#FB923C"},
+    "step1_warn": {"bg": "#FFF1F2", "hover": "#FFE4E6", "fg": "#9F1239", "sub": "#E11D48", "bd": "#FB7185"},
+    "step2":      {"bg": "#F0F9FF", "hover": "#E0F2FE", "fg": "#075985", "sub": "#0284C7", "bd": "#38BDF8"},
+    "step2_warn": {"bg": "#E11D48", "hover": "#BE123C", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#9F1239"},
+    "step3":      {"bg": "#F0FDFA", "hover": "#CCFBF1", "fg": "#115E59", "sub": "#0D9488", "bd": "#2DD4BF"},
+    "step3_warn": {"bg": "#E11D48", "hover": "#BE123C", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#9F1239"},
+    "step4":      {"bg": "#EA580C", "hover": "#C2410C", "fg": "#FFFFFF", "sub": "#FFEDD5", "bd": "#9A3412"},
+    "step4_warn": {"bg": "#E11D48", "hover": "#BE123C", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#9F1239"},
+    "extra_qss": """
+        QGroupBox { border-top: 2px solid #EA580C; }
+        QGroupBox::title { color: #C2410C; letter-spacing: 1px; }
+        QTabBar::tab { border-top: 2px solid transparent; }
+        QTabBar::tab:selected { border-top: 2px solid #EA580C; color: #C2410C; background-color: #F8FAFC; }
+        QTableWidget, QPlainTextEdit { font-family: "Consolas", "Microsoft YaHei UI"; }
+        QHeaderView::section { border-bottom: 1.5px solid #EA580C; color: #9A3412; }
+    """
+}
+
+THEME_PACKS = {
+    "工业·暗黑": (True, MECHA_DARK),
+    "工业·白钛": (False, MECHA_LIGHT),
+}
+
+# -*- coding: utf-8 -*-
+META = {"名称": "主题·黑金", "版本": "2.0", "顺序": 96}
+
+from PySide6.QtCore import Qt, QPointF
+from PySide6.QtGui import QColor, QPen, QLinearGradient, QPainterPath
+from _UI引擎 import ensure_grid_tile, register_fx
+
+_T_DK = ensure_grid_tile("gt_dk", (234, 179, 8, 14), 24, (250, 204, 21, 36), True)
+_T_LT = ensure_grid_tile("gt_lt", (180, 83, 9, 14), 24, (217, 119, 6, 34), True)
+
+def _draw_gt_nitro_fx(out, w, h, rad, y_off, scale, act, anim_t, t, dashed=False, pressed=False):
+    clip = QPainterPath(); clip.addRoundedRect(1.5, 1.5 + y_off, max(1.0, w - 3.0), max(1.0, h - 3.0 - y_off), rad, rad)
+    out.setClipPath(clip)
+    spd = (1.7 if act else 0.85) * float(t.get("pulse_speed", 1.0) or 1.0)
+    ac = QColor(t["bd"]); fg = QColor(t["fg"])
+    for i in range(6):
+        lane_y = 4.0 + (h - 8.0) * ((i + 0.5) / 6.0) + y_off
+        prog = (anim_t * spd * (0.9 + (i % 3) * 0.35) + i * 0.27) % 1.0
+        slen = w * (0.28 if act else 0.18)
+        x1 = -slen + (w + slen * 2.0) * prog
+        lg = QLinearGradient(x1, lane_y, x1 + slen, lane_y)
+        c0, c1 = QColor(ac), QColor(fg if i % 2 == 0 else ac.lighter(140))
+        c0.setAlpha(0); c1.setAlpha(155 if act else 85)
+        lg.setColorAt(0.0, c0); lg.setColorAt(0.85, c1); lg.setColorAt(1.0, c0)
+        out.setPen(QPen(lg, 1.8 if act else 1.2, Qt.SolidLine, Qt.RoundCap))
+        out.drawLine(QPointF(x1, lane_y), QPointF(x1 + slen, lane_y))
+    p_pos = (anim_t * spd * 0.7) % 1.0
+    bx = w * p_pos
+    bg = QLinearGradient(bx - w * 0.25, 0, bx + w * 0.25, 0)
+    b0, b1 = QColor(ac), QColor(ac.lighter(150)); b0.setAlpha(0); b1.setAlpha(230 if act else 150)
+    bg.setColorAt(0.0, b0); bg.setColorAt(0.5, b1); bg.setColorAt(1.0, b0)
+    out.setPen(QPen(bg, 2.2 if act else 1.6)); out.setBrush(Qt.NoBrush)
+    out.drawRoundedRect(1, round(1 + y_off), w - 2, round(h - 2 - y_off), rad, rad)
+
+register_fx("gt_nitro_fx", _draw_gt_nitro_fx)
+
+GT_DARK = {
+    "dark": True, "bg": "#09090B", "card": "#121215", "fg": "#FAFAFA", "sub": "#A1A1AA",
+    "border": "#27272A", "accent": "#EAB308", "btn_bg": "#18181B", "btn_hover": "#27272A", "btn_pressed": "#09090B",
+    "card_radius": 3, "btn_radius": 2, "border_width": 1.6, "tab_pos": "top", "tab_align": "left", "tab_style": "default", "tab_radius": 2, "tab_gap": "normal", "tab_fx": "nitro_streak", "switch_shape": "square",
+    "fx": {"pulse_speed": 1.35, "btn_gloss": True, "gt_nitro_fx": True}, "btn_grad": ["#CA8A04", "#FACC15"],
+    "zone_in":  {"bg": "#1C190D", "hover": "#2E2812", "fg": "#FEF08A", "sub": "#EAB308", "bd": "#CA8A04"},
+    "zone_out": {"bg": "#0F1D18", "hover": "#162B24", "fg": "#6EE7B7", "sub": "#10B981", "bd": "#059669"},
+    "zone_mid": {"bg": "#18181B", "hover": "#27272A", "fg": "#E4E4E7", "sub": "#A1A1AA", "bd": "#52525B"},
+    "zone_warn":{"bg": "#2A0F12", "hover": "#3F151A", "fg": "#FDA4AF", "sub": "#F43F5E", "bd": "#E11D48"},
+    "step1":      {"bg": "#1F1B0E", "hover": "#332C14", "fg": "#FEF08A", "sub": "#EAB308", "bd": "#CA8A04"},
+    "step1_warn": {"bg": "#2A0F12", "hover": "#3F151A", "fg": "#FDA4AF", "sub": "#F43F5E", "bd": "#E11D48"},
+    "step2":      {"bg": "#171923", "hover": "#222636", "fg": "#93C5FD", "sub": "#3B82F6", "bd": "#2563EB"},
+    "step2_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step3":      {"bg": "#0F211B", "hover": "#163329", "fg": "#6EE7B7", "sub": "#10B981", "bd": "#059669"},
+    "step3_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step4":      {"bg": "#CA8A04", "hover": "#EAB308", "fg": "#09090B", "sub": "#FEF9C3", "bd": "#FDE047"},
+    "step4_warn": {"bg": "#DC2626", "hover": "#EF4444", "fg": "#FFFFFF", "sub": "#FEE2E2", "bd": "#F87171"},
+    "extra_qss": f"""
+        QGroupBox {{ border: 1px solid #3F3F46; border-top: 2px solid #EAB308; background-color: #121215; background-image: url("{_T_DK}"); }}
+        QGroupBox::title {{ color: #FACC15; border-left: 3px solid #EAB308; padding-left: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #EAB308; background-color: #09090B; color: #FACC15; }}
+    """
+}
+
+GT_LIGHT = {
+    **GT_DARK, "dark": False, "bg": "#F4F4F5", "card": "#FFFFFF", "fg": "#18181B", "sub": "#52525B",
+    "border": "#D4D4D8", "accent": "#B45309", "btn_bg": "#F4F4F5", "btn_hover": "#E4E4E7", "btn_pressed": "#D4D4D8",
+    "btn_grad": ["#B45309", "#D97706"],
+    "zone_in":  {"bg": "#FFFBEB", "hover": "#FEF3C7", "fg": "#92400E", "sub": "#B45309", "bd": "#D97706"},
+    "step1":    {"bg": "#FFFBEB", "hover": "#FEF3C7", "fg": "#92400E", "sub": "#B45309", "bd": "#F59E0B"},
+    "step2":    {"bg": "#EFF6FF", "hover": "#DBEAFE", "fg": "#1E40AF", "sub": "#2563EB", "bd": "#3B82F6"},
+    "step3":    {"bg": "#ECFDF5", "hover": "#D1FAE5", "fg": "#065F46", "sub": "#059669", "bd": "#10B981"},
+    "step4":    {"bg": "#B45309", "hover": "#92400E", "fg": "#FFFFFF", "sub": "#FEF3C7", "bd": "#78350F"},
+    "extra_qss": f"""
+        QGroupBox {{ border: 1px solid #D4D4D8; border-top: 2px solid #B45309; background-color: #FFFFFF; background-image: url("{_T_LT}"); }}
+        QGroupBox::title {{ color: #92400E; border-left: 3px solid #B45309; padding-left: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #B45309; color: #92400E; }}
+    """
+}
+
+THEME_PACKS = {"黑金·碳纤熔金": (True, GT_DARK), "黑金·鎏金白瓷": (False, GT_LIGHT)}
+
+# -*- coding: utf-8 -*-
+META = {"名称": "主题·机械", "版本": "1.0", "顺序": 99}
+
+import math
+from PySide6.QtCore import Qt, QPointF, QRectF
+from PySide6.QtGui import QColor, QPen, QPainterPath
+from _UI引擎 import ensure_gear_tile, register_fx, register_tab_fx
+
+_M_DK = ensure_gear_tile("mech_dk", (249, 115, 22, 30), 176)
+_M_LT = ensure_gear_tile("mech_lt", (234, 88, 12, 26), 176)
+
+def _gear_path(cx, cy, r_out, r_in, teeth, rot):
+    """齿轮轮廓：方齿 + 中心轴孔（奇偶填充掏空）。"""
+    p = QPainterPath(); seg = 2 * math.pi / teeth; wd = seg * 0.24; first = True
+    for i in range(teeth):
+        a = rot + i * seg
+        for r, ang in ((r_in, a), (r_out, a + wd), (r_out, a + seg - wd), (r_in, a + seg)):
+            x, y = cx + math.cos(ang) * r, cy + math.sin(ang) * r
+            if first: p.moveTo(x, y); first = False
+            else: p.lineTo(x, y)
+    p.closeSubpath(); p.setFillRule(Qt.OddEvenFill)
+    p.addEllipse(QPointF(cx, cy), r_in * 0.34, r_in * 0.34)
+    return p
+
+
+def _draw_gear_fx(out, w, h, rad, y_off, scale, act, anim_t, t, dashed=False, pressed=False):
+    """按钮右侧一簇相互咬合的大齿轮：细线轮廓、低速反向旋转，超出边界部分由控件自然裁切。"""
+    ac = QColor(t.get("bd", "#F97316"))
+    spd = (1.05 if act else 0.52) * float(t.get("pulse_speed", 1.0) or 1.0)   # 严格 2×
+    big = h * 0.46; cx0, cy0 = w - h * 0.58, h * 0.54
+    parts = [(cx0, cy0, big, 1.0, 0.0)]
+    if w >= h * 2.0:   # 右上/左下各一枚，中心距略小于半径和 → 齿廓互相咬合重叠
+        parts.append((cx0 + math.cos(-1.05) * (big + h * 0.30) * 0.90, cy0 + math.sin(-1.05) * (big + h * 0.30) * 0.90, h * 0.30, -1.0, 1.7))
+        parts.append((cx0 + math.cos(2.45) * (big + h * 0.25) * 0.90, cy0 + math.sin(2.45) * (big + h * 0.25) * 0.90, h * 0.25, -1.0, 3.1))
+    out.save()
+    for cx, cy, rr, dr, ph in parts:
+        gp = _gear_path(cx, cy, rr, rr * 0.86, 16, anim_t * spd * dr * 1.15 + ph)
+        c = QColor(ac); c.setAlpha(108 if act else 68)
+        out.setPen(QPen(c, 1.15)); out.setBrush(Qt.NoBrush); out.drawPath(gp)
+        c2 = QColor(ac); c2.setAlpha(60 if act else 36)
+        out.setPen(QPen(c2, 1.0)); out.drawEllipse(QPointF(cx, cy), rr * 0.50, rr * 0.50)
+    out.restore()
+
+
+def _draw_gear_tab(out, tb, pos, anim_t, pal):
+    """顶栏：机械圆角标签 + 文字居中，底部一条贯通橙线（标签上不放齿轮）。"""
+    w, h, cur = tb.width(), tb.height(), tb.currentIndex()
+    ac, bd, card, btn, sub = QColor(pal.get("accent", "#F97316")), QColor(pal.get("border", "#2A313D")), QColor(pal.get("card", "#151921")), QColor(pal.get("btn_bg", "#1C212B")), QColor(pal.get("sub", "#94A3B8"))
+    if bd.lightness() < 95: bd = bd.lighter(124)
+    f = tb.font(); f.setBold(True); out.setFont(f); vert = pos in ("left", "right")
+    for i in range(tb.count()):
+        rc = tb.tabRect(i).adjusted(2, 1, -2, -2) if vert else tb.tabRect(i).adjusted(1, 2, -2, -2)
+        if rc.width() <= 6 or rc.height() <= 6: continue
+        sel = (i == cur)
+        p = QPainterPath(); p.addRoundedRect(QRectF(rc), 5.0, 5.0)
+        out.setPen(QPen(ac if sel else bd, 1.6 if sel else 1.0)); out.setBrush(card if sel else btn); out.drawPath(p)
+        out.setPen(ac if sel else sub); out.drawText(rc, Qt.AlignCenter, tb.tabText(i))
+    y_l = h - 1.5 if pos == "top" else 1.5
+    out.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1.6)); out.drawLine(QPointF(0, y_l), QPointF(w, y_l))
+
+
+register_fx("mech_gear_fx", _draw_gear_fx)
+register_tab_fx("mech_gear_tab", _draw_gear_tab)
+
+MECH_DARK = {
+    "dark": True, "bg": "#0C0E12", "card": "#151921", "fg": "#F1F5F9", "sub": "#94A3B8",
+    "border": "#2A313D", "accent": "#F97316", "btn_bg": "#1C212B", "btn_hover": "#262D3B", "btn_pressed": "#101318",
+    "card_radius": 6, "btn_radius": 5, "border_width": 1.5, "tab_pos": "top", "tab_align": "left", "tab_style": "default", "tab_radius": 6, "tab_gap": "normal", "tab_custom_draw": True, "tab_fx": "mech_gear_tab", "switch_shape": "square",
+    "fx": {"pulse_speed": 1.4, "btn_gloss": False, "mech_gear_fx": True}, "btn_grad": ["#EA580C", "#F97316"],
+    "zone_in":  {"bg": "#24160D", "hover": "#382113", "fg": "#FDBA74", "sub": "#F97316", "bd": "#EA580C"},
+    "zone_out": {"bg": "#0D1E29", "hover": "#132C3D", "fg": "#7DD3FC", "sub": "#38BDF8", "bd": "#0284C7"},
+    "zone_mid": {"bg": "#181C24", "hover": "#232936", "fg": "#CBD5E1", "sub": "#94A3B8", "bd": "#475569"},
+    "zone_warn":{"bg": "#2B1117", "hover": "#401822", "fg": "#FDA4AF", "sub": "#F43F5E", "bd": "#E11D48"},
+    "step1":      {"bg": "#26170E", "hover": "#3B2314", "fg": "#FED7AA", "sub": "#F97316", "bd": "#EA580C"},
+    "step1_warn": {"bg": "#2B1117", "hover": "#401822", "fg": "#FDA4AF", "sub": "#F43F5E", "bd": "#E11D48"},
+    "step2":      {"bg": "#0F2130", "hover": "#163147", "fg": "#BAE6FD", "sub": "#38BDF8", "bd": "#0284C7"},
+    "step2_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step3":      {"bg": "#0E241E", "hover": "#14362D", "fg": "#6EE7B7", "sub": "#10B981", "bd": "#059669"},
+    "step3_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step4":      {"bg": "#EA580C", "hover": "#F97316", "fg": "#FFFFFF", "sub": "#FFEDD5", "bd": "#FDBA74"},
+    "step4_warn": {"bg": "#DC2626", "hover": "#EF4444", "fg": "#FFFFFF", "sub": "#FEE2E2", "bd": "#F87171"},
+    "extra_qss": f"""
+        QFrame#Card {{ background-color: #151921; background-image: url("{_M_DK}"); border: 1px solid #2A313D; }}
+        QGroupBox {{ border: 1px solid #2A313D; border-left: 3px solid #F97316; border-radius: 6px; background-color: #151921; background-image: url("{_M_DK}"); }}
+        QGroupBox::title {{ color: #FB923C; padding-left: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #F97316; background-color: #0C0E12; color: #FDBA74; }}
+    """
+}
+
+MECH_LIGHT = {
+    **MECH_DARK, "dark": False, "bg": "#E2E8F0", "card": "#FFFFFF", "fg": "#0F172A", "sub": "#475569",
+    "border": "#CBD5E1", "accent": "#EA580C", "btn_bg": "#F8FAFC", "btn_hover": "#F1F5F9", "btn_pressed": "#E2E8F0",
+    "btn_grad": ["#C2410C", "#EA580C"],
+    "zone_in":  {"bg": "#FFF7ED", "hover": "#FFEDD5", "fg": "#9A3412", "sub": "#EA580C", "bd": "#F97316"},
+    "step1":    {"bg": "#FFF7ED", "hover": "#FFEDD5", "fg": "#9A3412", "sub": "#EA580C", "bd": "#FB923C"},
+    "step2":    {"bg": "#F0F9FF", "hover": "#E0F2FE", "fg": "#075985", "sub": "#0284C7", "bd": "#38BDF8"},
+    "step3":    {"bg": "#ECFDF5", "hover": "#D1FAE5", "fg": "#065F46", "sub": "#059669", "bd": "#10B981"},
+    "step4":    {"bg": "#EA580C", "hover": "#C2410C", "fg": "#FFFFFF", "sub": "#FFEDD5", "bd": "#9A3412"},
+    "extra_qss": f"""
+        QFrame#Card {{ background-color: #FFFFFF; background-image: url("{_M_LT}"); border: 1px solid #CBD5E1; }}
+        QGroupBox {{ border: 1px solid #CBD5E1; border-left: 3px solid #EA580C; border-radius: 6px; background-color: #FFFFFF; background-image: url("{_M_LT}"); }}
+        QGroupBox::title {{ color: #C2410C; padding-left: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #EA580C; color: #C2410C; }}
+    """
+}
+
+THEME_PACKS = {"机械·悬浮暗舱": (True, MECH_DARK), "机械·白银座舱": (False, MECH_LIGHT)}
+
+# -*- coding: utf-8 -*-
+META = {"名称": "主题·极光绸带", "版本": "1.0", "顺序": 98}
+
+import math
+from PySide6.QtCore import Qt, QPointF
+from PySide6.QtGui import QColor, QLinearGradient, QPainterPath
+from _UI引擎 import ensure_grid_tile, register_fx
+
+_A_DK = ensure_grid_tile("aur_dk", (16, 185, 129, 14), 30, (56, 189, 248, 36), True)
+_A_LT = ensure_grid_tile("aur_lt", (5, 150, 105, 13), 30, (2, 132, 199, 32), True)
+
+def _draw_aurora_ribbon_fx(out, w, h, rad, y_off, scale, act, anim_t, t, dashed=False, pressed=False):
+    clip = QPainterPath()
+    clip.addRoundedRect(1.5, 1.5 + y_off, max(1.0, w - 3.0), max(1.0, h - 3.0 - y_off), rad, rad)
+    out.setClipPath(clip)
+    ac = QColor(t.get("bd", "#10B981"))
+    sub = QColor(t.get("sub", "#38BDF8"))
+    spd = (2.3 if act else 1.15) * float(t.get("pulse_speed", 1.0) or 1.0)
+    for layer, (col, amp, freq, ph_o) in enumerate(((ac, 0.25, 0.045, 0.0), (sub, 0.21, 0.062, 2.2))):
+        path = QPainterPath()
+        base_y = y_off + (h - y_off) * (0.54 + layer * 0.11)
+        path.moveTo(0, h)
+        for x in range(0, w + 8, 6):
+            wy = base_y + math.sin(x * freq + anim_t * spd + ph_o) * (h * amp)
+            path.lineTo(x, wy)
+        path.lineTo(w, h); path.closeSubpath()
+        lg = QLinearGradient(0, y_off, 0, h)
+        c0, c1 = QColor(col.lighter(135)), QColor(col)
+        c0.setAlpha(105 if act else 60); c1.setAlpha(18 if act else 8)
+        lg.setColorAt(0.0, c0); lg.setColorAt(1.0, c1)
+        out.setPen(Qt.NoPen); out.setBrush(lg); out.drawPath(path)
+    for i in range(6):
+        px = (w * ((i * 0.21 + 0.08) % 1.0) + math.sin(anim_t * 1.6 + i) * 8.0) % w
+        py = y_off + (h - y_off) * (0.28 + 0.45 * ((math.cos(anim_t * 1.3 + i * 1.7) + 1.0) * 0.5))
+        sc = QColor(sub.lighter(150) if i % 2 == 0 else ac.lighter(150))
+        sc.setAlpha(round((160 if act else 95) * (0.5 + 0.5 * math.sin(anim_t * 3.0 + i))))
+        out.setBrush(sc); out.drawEllipse(QPointF(px, py), 1.5 * scale, 1.5 * scale)
+    out.setClipping(False)
+
+register_fx("aurora_ribbon_fx", _draw_aurora_ribbon_fx)
+
+AURORA_DARK = {
+    "dark": True, "bg": "#060D14", "card": "#0B1722", "fg": "#ECFDF5", "sub": "#6EE7B7",
+    "border": "#134E4A", "accent": "#10B981", "btn_bg": "#0F2230", "btn_hover": "#163245", "btn_pressed": "#08131C",
+    "card_radius": 7, "btn_radius": 6, "border_width": 1.4, "tab_pos": "top", "tab_align": "left", "tab_style": "default", "tab_radius": 14, "tab_gap": "wide", "tab_fx": "aurora_wave", "switch_shape": "pill",
+    "fx": {"pulse_speed": 1.25, "btn_gloss": True, "aurora_ribbon_fx": True}, "btn_grad": ["#059669", "#0284C7"],
+    "zone_in":  {"bg": "#0A2422", "hover": "#0F3633", "fg": "#A7F3D0", "sub": "#10B981", "bd": "#059669"},
+    "zone_out": {"bg": "#0A1F30", "hover": "#0F2E47", "fg": "#BAE6FD", "sub": "#38BDF8", "bd": "#0284C7"},
+    "zone_mid": {"bg": "#111C33", "hover": "#19294A", "fg": "#C7D2FE", "sub": "#818CF8", "bd": "#6366F1"},
+    "zone_warn":{"bg": "#2B111C", "hover": "#401829", "fg": "#FDA4AF", "sub": "#FB7185", "bd": "#F43F5E"},
+    "step1":      {"bg": "#0A2624", "hover": "#103B38", "fg": "#A7F3D0", "sub": "#10B981", "bd": "#059669"},
+    "step1_warn": {"bg": "#2B111C", "hover": "#401829", "fg": "#FDA4AF", "sub": "#FB7185", "bd": "#F43F5E"},
+    "step2":      {"bg": "#0B2236", "hover": "#113352", "fg": "#BAE6FD", "sub": "#38BDF8", "bd": "#0284C7"},
+    "step2_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step3":      {"bg": "#121E38", "hover": "#1B2C52", "fg": "#DDD6FE", "sub": "#A78BFA", "bd": "#7C3AED"},
+    "step3_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step4":      {"bg": "#059669", "hover": "#10B981", "fg": "#ECFDF5", "sub": "#D1FAE5", "bd": "#34D399"},
+    "step4_warn": {"bg": "#DC2626", "hover": "#EF4444", "fg": "#FFFFFF", "sub": "#FEE2E2", "bd": "#F87171"},
+    "extra_qss": f"""
+        QGroupBox {{ border: 1px solid #134E4A; border-top: 2px solid #38BDF8; border-radius: 7px; background-color: #0B1722; background-image: url("{_A_DK}"); }}
+        QGroupBox::title {{ color: #34D399; border-left: 3px solid #38BDF8; padding-left: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #10B981; background-color: #060D14; color: #6EE7B7; }}
+    """
+}
+
+AURORA_LIGHT = {
+    **AURORA_DARK, "dark": False, "bg": "#ECFDF5", "card": "#FFFFFF", "fg": "#064E3B", "sub": "#047857",
+    "border": "#A7F3D0", "accent": "#059669", "btn_bg": "#F0FDF4", "btn_hover": "#DCFCE7", "btn_pressed": "#BBF7D0",
+    "btn_grad": ["#059669", "#0284C7"],
+    "zone_in":  {"bg": "#ECFDF5", "hover": "#D1FAE5", "fg": "#065F46", "sub": "#059669", "bd": "#10B981"},
+    "zone_out": {"bg": "#F0F9FF", "hover": "#E0F2FE", "fg": "#075985", "sub": "#0284C7", "bd": "#38BDF8"},
+    "step1":    {"bg": "#ECFDF5", "hover": "#D1FAE5", "fg": "#065F46", "sub": "#059669", "bd": "#10B981"},
+    "step2":    {"bg": "#F0F9FF", "hover": "#E0F2FE", "fg": "#075985", "sub": "#0284C7", "bd": "#38BDF8"},
+    "step3":    {"bg": "#EEF2FF", "hover": "#E0E7FF", "fg": "#3730A3", "sub": "#4F46E5", "bd": "#6366F1"},
+    "step4":    {"bg": "#059669", "hover": "#047857", "fg": "#FFFFFF", "sub": "#D1FAE5", "bd": "#065F46"},
+    "extra_qss": f"""
+        QGroupBox {{ border: 1px solid #A7F3D0; border-top: 2px solid #0284C7; border-radius: 7px; background-color: #FFFFFF; background-image: url("{_A_LT}"); }}
+        QGroupBox::title {{ color: #065F46; border-left: 3px solid #0284C7; padding-left: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #059669; color: #065F46; }}
+    """
+}
+
+THEME_PACKS = {"极光绸带·冰川夜幕": (True, AURORA_DARK), "极光绸带·雪域晨曦": (False, AURORA_LIGHT)}
+
+# -*- coding: utf-8 -*-
+META = {"名称": "主题·科技", "版本": "3.1", "顺序": 94}
+
+from _UI引擎 import ensure_grid_tile
+_G_DK = ensure_grid_tile("hud_dk", (0, 229, 255, 15), 28, (0, 229, 255, 30))
+_G_LT = ensure_grid_tile("hud_lt", (0, 131, 155, 16), 28, (0, 131, 155, 32))
+
+HUD_DARK = {
+    # --- [静态配色与形状区] ---
+    "dark": True,
+    "bg": "#040A12",
+    "card": "#081422",
+    "fg": "#E0F7FA",
+    "sub": "#5C8FA8",
+    "border": "#0D3B54",
+    "accent": "#00E5FF",
+    "btn_bg": "#0A1D30",
+    "btn_hover": "#0F2E4A",
+    "btn_pressed": "#06111D",
+    "card_radius": 2,
+    "btn_radius": 1,
+    "border_width": 1.6,
+    "switch_shape": "square",
+    # --- [动效引擎参数区] ---
+    "fx": { "pulse_speed": 1.35, "btn_gloss": False, "hud_fx": True, },
+    "btn_grad": ["#00839B", "#00E5FF"],
+    "zone_in":  {"bg": "#071E2E", "hover": "#0B2D45", "fg": "#80F3FF", "sub": "#00E5FF", "bd": "#00B8D4"},
+    "zone_out": {"bg": "#062124", "hover": "#0A3338", "fg": "#64FFDA", "sub": "#1DE9B6", "bd": "#00BFA5"},
+    "zone_mid": {"bg": "#062124", "hover": "#0A3338", "fg": "#64FFDA", "sub": "#1DE9B6", "bd": "#00BFA5"},
+    "zone_warn":{"bg": "#260B14", "hover": "#3B101E", "fg": "#FF80AB", "sub": "#FF4081", "bd": "#F50057"},
+    "step1":      {"bg": "#071E2E", "hover": "#0C314A", "fg": "#84FFFF", "sub": "#00E5FF", "bd": "#00B8D4"},
+    "step1_warn": {"bg": "#260B14", "hover": "#3B101E", "fg": "#FF80AB", "sub": "#FF4081", "bd": "#F50057"},
+    "step2":      {"bg": "#081B33", "hover": "#0D2B52", "fg": "#82B1FF", "sub": "#448AFF", "bd": "#2979FF"},
+    "step2_warn": {"bg": "#C51162", "hover": "#F50057", "fg": "#FFFFFF", "sub": "#FCE4EC", "bd": "#FF80AB"},
+    "step3":      {"bg": "#062426", "hover": "#0A383B", "fg": "#64FFDA", "sub": "#1DE9B6", "bd": "#00BFA5"},
+    "step3_warn": {"bg": "#C51162", "hover": "#F50057", "fg": "#FFFFFF", "sub": "#FCE4EC", "bd": "#FF80AB"},
+    "step4":      {"bg": "#0097A7", "hover": "#00E5FF", "fg": "#02080E", "sub": "#E0F7FA", "bd": "#84FFFF"},
+    "step4_warn": {"bg": "#D50000", "hover": "#FF1744", "fg": "#FFFFFF", "sub": "#FFCDD2", "bd": "#FF8A80"},
+    "extra_qss": f"""
+        QTabWidget::pane {{
+            border: 1.5px solid #0E4B6B; border-top: 2px solid #00E5FF; border-radius: 2px;
+            background-color: #06111E; background-image: url("{_G_DK}"); background-repeat: repeat;
+        }}
+        QTabBar::tab {{
+            border: 1px solid #0D3B54; border-bottom: none; border-radius: 1px; margin-right: 4px; padding: 3px 10px;
+            background-color: #06101C; color: #5C8FA8; letter-spacing: 0.5px;
+        }}
+        QTabBar::tab:hover {{ border-color: #00B8D4; color: #84FFFF; background-color: #0A1E33; }}
+        QTabBar::tab:selected {{
+            border: 1.5px solid #00E5FF; border-bottom: 2px solid #06111E;
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0D3552, stop:1 #06111E);
+            color: #00E5FF; font-weight: bold;
+        }}
+        QGroupBox {{
+            border: 1px solid #0E4B6B; border-top: 2px solid #00B8D4; border-bottom: 2px solid #0E4B6B; border-radius: 2px;
+            background-color: #081422; background-image: url("{_G_DK}"); background-repeat: repeat;
+        }}
+        QGroupBox::title {{ color: #00E5FF; border-left: 3px solid #00E5FF; padding-left: 6px; padding-right: 6px; letter-spacing: 0.8px; }}
+        QPushButton {{ border: 1px solid #0E4B6B; border-radius: 1px; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0C2338, stop:1 #081726); }}
+        QPushButton:hover {{ border-color: #00E5FF; color: #84FFFF; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #113452, stop:1 #0A2036); }}
+        QTableWidget, QPlainTextEdit {{ font-family: "Consolas", "Microsoft YaHei UI"; gridline-color: #0B2D42; }}
+        QHeaderView::section {{ border: none; border-bottom: 1.5px solid #00E5FF; background-color: #061320; color: #00E5FF; }}
+    """
+}
+
+HUD_LIGHT = {
+    # --- [静态配色与形状区] ---
+    "dark": False,
+    "bg": "#E6F2F7",
+    "card": "#F4FAFC",
+    "fg": "#082636",
+    "sub": "#3B6E87",
+    "border": "#88C4DC",
+    "accent": "#00839B",
+    "btn_bg": "#EBF6FA",
+    "btn_hover": "#D5EEF7",
+    "btn_pressed": "#BDE3F2",
+    "card_radius": 2,
+    "btn_radius": 1,
+    "border_width": 1.5,
+    "switch_shape": "square",
+    # --- [动效引擎参数区] ---
+    "fx": { "pulse_speed": 1.3, "btn_gloss": False, "hud_fx": True, },
+    "btn_grad": ["#006073", "#0097A7"],
+    "zone_in":  {"bg": "#E0F7FA", "hover": "#B2EBF2", "fg": "#006064", "sub": "#00838F", "bd": "#00ACC1"},
+    "zone_out": {"bg": "#E0F2F1", "hover": "#B2DFDB", "fg": "#004D40", "sub": "#00796B", "bd": "#009688"},
+    "zone_mid": {"bg": "#E0F2F1", "hover": "#B2DFDB", "fg": "#004D40", "sub": "#00796B", "bd": "#009688"},
+    "zone_warn":{"bg": "#FCE4EC", "hover": "#F8BBD0", "fg": "#880E4F", "sub": "#C2185B", "bd": "#E91E63"},
+    "step1":      {"bg": "#E0F7FA", "hover": "#B2EBF2", "fg": "#006064", "sub": "#00838F", "bd": "#00ACC1"},
+    "step1_warn": {"bg": "#FCE4EC", "hover": "#F8BBD0", "fg": "#880E4F", "sub": "#C2185B", "bd": "#E91E63"},
+    "step2":      {"bg": "#E3F2FD", "hover": "#BBDEFB", "fg": "#0D47A1", "sub": "#1565C0", "bd": "#1E88E5"},
+    "step2_warn": {"bg": "#C2185B", "hover": "#AD1457", "fg": "#FFFFFF", "sub": "#FCE4EC", "bd": "#880E4F"},
+    "step3":      {"bg": "#E0F2F1", "hover": "#B2DFDB", "fg": "#004D40", "sub": "#00796B", "bd": "#009688"},
+    "step3_warn": {"bg": "#C2185B", "hover": "#AD1457", "fg": "#FFFFFF", "sub": "#FCE4EC", "bd": "#880E4F"},
+    "step4":      {"bg": "#00838F", "hover": "#006064", "fg": "#FFFFFF", "sub": "#E0F7FA", "bd": "#004D54"},
+    "step4_warn": {"bg": "#C62828", "hover": "#B71C1C", "fg": "#FFFFFF", "sub": "#FFCDD2", "bd": "#8E0000"},
+    "extra_qss": f"""
+        QTabWidget::pane {{
+            border: 1.5px solid #88C4DC; border-top: 2px solid #00839B; border-radius: 2px;
+            background-color: #F4FAFC; background-image: url("{_G_LT}"); background-repeat: repeat;
+        }}
+        QTabBar::tab {{
+            border: 1px solid #88C4DC; border-bottom: none; border-radius: 1px; margin-right: 4px; padding: 3px 10px;
+            background-color: #E2F1F7; color: #3B6E87;
+        }}
+        QTabBar::tab:hover {{ border-color: #00839B; color: #006064; }}
+        QTabBar::tab:selected {{
+            border: 1.5px solid #00839B; border-bottom: 2px solid #F4FAFC;
+            background-color: #F4FAFC; color: #00839B; font-weight: bold;
+        }}
+        QGroupBox {{
+            border: 1px solid #88C4DC; border-top: 2px solid #00839B; border-radius: 2px;
+            background-color: #F4FAFC; background-image: url("{_G_LT}"); background-repeat: repeat;
+        }}
+        QGroupBox::title {{ color: #006064; border-left: 3px solid #00839B; padding-left: 6px; padding-right: 6px; }}
+        QTableWidget, QPlainTextEdit {{ font-family: "Consolas", "Microsoft YaHei UI"; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #00839B; color: #006064; }}
+    """
+}
+
+THEME_PACKS = {
+    "科技·深渊冷青": (True, HUD_DARK),
+    "科技·星舰白青": (False, HUD_LIGHT),
+}
+
+# -*- coding: utf-8 -*-
+"""
+================================================================================
+【MOD工具包 · 独立主题开发全量规范】
+1. 路径与导出：放入 `插件/主题/_主题_名称.py`，底部导出 `THEME_PACKS = {"主题名": (是否深色bool, 配置dict)}`。
+2. 必填色键：bg(窗口底), card(卡片底), fg(主文字), sub(次要文字), border(边框), accent(强调色), btn_bg(普通按钮底)。
+3. 按钮全权自绘：设 `"custom_btn_shape": True` 并用 `register_fx("主题前缀_btn", fn)` 注册（跳过默认圆角矩形）：
+   def fn(out, w, h, rad, y_off, scale, act, anim_t, pal, dashed=False, pressed=False)
+   - y_off: 悬停-1.0 / 按下+1.5；act: 悬停或拖拽态；dashed: 虚线拖拽区；文字由引擎自动居中印制。
+4. 顶栏全权自绘：设 `"tab_custom_draw": True` 并用 `register_tab_fx("主题前缀_tab", fn)` 注册（预览与主程序100%同源）：
+   def fn(out, tb, pos, anim_t, pal)
+   - 遍历 `tb.tabRect(i)` 绘制任意多边形/贯通底线/扫光，并用 `out.drawText(rc, Qt.AlignCenter, tb.tabText(i))` 绘字。
+   - 若支持四向停靠(`tab_pos`: top/bottom/left/right)，底线需按 `pos` 判断绘制在顶/底/左/右边缘。
+5. 扩展视觉键：
+   - `tab_align`: "left" | "center" | "right"（导航栏对齐）；`card_radius` / `border_width`（全局圆角与线宽）。
+   - `step1`~`step4`（含 `step1_warn`~`step4_warn`）：工作流阶段按钮独立色组 `{bg, hover, fg, sub, bd}`。
+   - `ensure_grid_tile(唯一名, rgba, 步长, 点色, 中心点)`：生成缓存微缩网格 PNG 供 `extra_qss` 平铺。
+   - `extra_qss`：写 f-string 时 CSS 大括号需双写 `{{ }}`，且建议微调 `QTabBar::tab` 内边距防止超宽出现滚动箭头。
+================================================================================
+"""
+import math
+from PySide6.QtCore import Qt, QPointF, QRectF
+from PySide6.QtGui import QColor, QPen, QLinearGradient, QPainterPath
+from _UI引擎 import register_fx, register_tab_fx, ensure_grid_tile
+
+_PATH_CACHE, _COL_CACHE = {}, {}
+def _qc(hx: str) -> QColor:
+    if (c := _COL_CACHE.get(hx)) is None:
+        if len(_COL_CACHE) > 64: _COL_CACHE.clear()
+        c = _COL_CACHE[hx] = QColor(hx)
+    return c
+
+def _mecha_path(x, y, w, h, cut):
+    key = (round(x, 1), round(y, 1), round(w, 1), round(h, 1), round(cut, 1))
+    if (p := _PATH_CACHE.get(key)) is None:
+        if len(_PATH_CACHE) > 128: _PATH_CACHE.clear()
+        c = min(float(cut), w * 0.25, h * 0.35); p = QPainterPath()
+        p.moveTo(x + c, y); p.lineTo(x + w - c, y); p.lineTo(x + w, y + c); p.lineTo(x + w, y + h - c)
+        p.lineTo(x + w - c, y + h); p.lineTo(x + c, y + h); p.lineTo(x, y + h - c); p.lineTo(x, y + c); p.closeSubpath()
+        _PATH_CACHE[key] = p
+    return p
+
+def _oct_path(rc) -> QPainterPath:
+    """八边形：四角等距切角（横排/竖排通用）。"""
+    key = ("oct", rc.left(), rc.top(), rc.width(), rc.height())
+    if (p := _PATH_CACHE.get(key)) is None:
+        if len(_PATH_CACHE) > 256: _PATH_CACHE.clear()
+        x0, y0, x1, y1 = float(rc.left()), float(rc.top()), float(rc.right()) + 1.0, float(rc.bottom()) + 1.0
+        c = min(9.0, (y1 - y0) * 0.40, (x1 - x0) * 0.26)
+        p = QPainterPath()
+        p.moveTo(x0 + c, y0); p.lineTo(x1 - c, y0); p.lineTo(x1, y0 + c); p.lineTo(x1, y1 - c)
+        p.lineTo(x1 - c, y1); p.lineTo(x0 + c, y1); p.lineTo(x0, y1 - c); p.lineTo(x0, y0 + c)
+        p.closeSubpath(); _PATH_CACHE[key] = p
+    return p
+
+def _draw_mecha_btn(out, w, h, rad, y_off, scale, act, anim_t, pal, dashed=False, pressed=False):
+    bg_c, bd_c, fg_c = QColor(_qc(pal.get("hover" if act else "bg", "#1e293b"))), _qc(pal.get("bd", "#06b6d4")), _qc(pal.get("fg", "#ffffff"))
+    if dashed and not act: bg_c.setAlpha(185)
+    path = _mecha_path(1.5, 1.5 + y_off, w - 3.0, h - 3.0 - (0.5 if not pressed else 0.0), max(6.0, 8.0 * scale))
+    out.setPen(QPen(bd_c, 1.9 if act else (1.6 if dashed else 1.3), Qt.DashLine if (dashed and not act) else Qt.SolidLine)); out.setBrush(bg_c); out.drawPath(path)
+    span = max(140.0, w * 0.65); off = (anim_t * (130.0 if act else 65.0)) % span
+    out.save(); out.setClipPath(path); lg = QLinearGradient(off, 0, off + span, h * 0.35); lg.setSpread(QLinearGradient.RepeatSpread)
+    c0, c1 = QColor(bd_c), QColor(fg_c); c0.setAlpha(0); c1.setAlpha(95 if act else 50)
+    lg.setColorAt(0.0, c0); lg.setColorAt(0.5, c1); lg.setColorAt(1.0, c0); out.setPen(Qt.NoPen); out.setBrush(lg); out.drawRect(QRectF(0, 0, w, h)); out.restore()
+
+def _draw_mecha_tabbar(out, tb, pos, anim_t, pal):
+    w, h, cur = tb.width(), tb.height(), tb.currentIndex(); ac, bd, card, btn, sub = QColor(pal.get("accent", "#06b6d4")), QColor(pal.get("border", "#1E3A5F")), QColor(pal.get("card", "#0E1623")), QColor(pal.get("btn_bg", "#131F33")), QColor(pal.get("sub", "#64748B"))
+    bd = bd.lighter(124) if bd.lightness() < 95 else bd   # 深色下提亮未选中描边，避免糊在底色里
+    f = tb.font(); f.setBold(True); out.setFont(f); vert = pos in ("left", "right")
+    for i in range(tb.count()):
+        rc = tb.tabRect(i).adjusted(2, 1, -2, -2) if vert else tb.tabRect(i).adjusted(1, 2, -2, -2)
+        if rc.width() <= 6 or rc.height() <= 6: continue
+        sel = (i == cur); p = _oct_path(rc)
+        out.setPen(QPen(ac if sel else bd, 1.8 if sel else 1.0)); out.setBrush(card if sel else btn); out.drawPath(p)
+        if sel:  # 选中态：顶部内高光 + 二次描边，压住填充对边缘的覆盖
+            hg = QLinearGradient(0, rc.top() + 1.0, 0, rc.top() + rc.height() * 0.60); c0, c1 = QColor(ac), QColor(ac); c0.setAlpha(46); c1.setAlpha(0)
+            hg.setColorAt(0.0, c0); hg.setColorAt(1.0, c1); out.setPen(Qt.NoPen); out.setBrush(hg); out.drawPath(p)
+            out.setPen(QPen(ac, 1.8)); out.setBrush(Qt.NoBrush); out.drawPath(p)
+        out.setPen(ac if sel else sub); out.drawText(rc, Qt.AlignCenter, tb.tabText(i))
+    y_l = h - 1.5 if pos == "top" else 1.5; out.setPen(QPen(ac, 1.6)); out.drawLine(QPointF(0, y_l), QPointF(w, y_l))
+    if 0 <= cur < tb.count():
+        crc = tb.tabRect(cur); cx = crc.left() + (0.5 + 0.42 * math.sin(anim_t * 3.5)) * crc.width(); lg = QLinearGradient(cx - 26, 0, cx + 26, 0); c0, c1 = QColor(ac), QColor(ac.lighter(165)); c0.setAlpha(0); c1.setAlpha(250)
+        lg.setColorAt(0.0, c0); lg.setColorAt(0.5, c1); lg.setColorAt(1.0, c0); out.setPen(QPen(lg, 3.2)); out.drawLine(QPointF(crc.left() + 4, y_l), QPointF(crc.right() - 4, y_l))
+
+register_fx("quantum_mecha_btn", _draw_mecha_btn); register_tab_fx("quantum_mecha_tab", _draw_mecha_tabbar)
+_G_DK, _G_LT = ensure_grid_tile("qmecha_dk", (6, 182, 212, 24), 28, (34, 211, 238, 95), True), ensure_grid_tile("qmecha_lt", (2, 132, 199, 22), 28, (2, 132, 199, 80), True)
+THEME_PACKS = {
+    "量子·暗夜矩阵": (True, {"bg": "#080D14", "card": "#0E1623", "fg": "#E2E8F0", "sub": "#64748B", "border": "#1E3A5F", "accent": "#06B6D4", "btn_bg": "#131F33", "custom_btn_shape": True, "hud_scan": True, "fx": {"quantum_mecha_btn": True}, "tab_custom_draw": True, "tab_fx": "quantum_mecha_tab", "tab_pos": "top", "tab_align": "left", "step1": {"bg": "#0C2438", "hover": "#12344F", "fg": "#67E8F9", "sub": "#22D3EE", "bd": "#06B6D4"}, "step2": {"bg": "#162038", "hover": "#1E2D4D", "fg": "#93C5FD", "sub": "#60A5FA", "bd": "#3B82F6"}, "step3": {"bg": "#0B2928", "hover": "#113D3B", "fg": "#5EEAD4", "sub": "#2DD4BF", "bd": "#14B8A6"}, "step4": {"bg": "#0891B2", "hover": "#06B6D4", "fg": "#FFFFFF", "sub": "#CFFAFE", "bd": "#22D3EE"}, "zone_in": {"bg": "#0C2438", "hover": "#12344F", "fg": "#67E8F9", "sub": "#22D3EE", "bd": "#06B6D4"}, "zone_out": {"bg": "#0B2928", "hover": "#113D3B", "fg": "#5EEAD4", "sub": "#2DD4BF", "bd": "#14B8A6"}, "extra_qss": f'QTabBar::tab {{ padding: 4px 10px; margin-right: 2px; }} QFrame#Card {{ background-color: #0E1623; background-image: url("{_G_DK}"); border: 1.5px solid #1E3A5F; }}'}),
+    "量子·白银反应堆": (False, {"bg": "#F0F5FA", "card": "#FFFFFF", "fg": "#0F172A", "sub": "#475569", "border": "#BAE6FD", "accent": "#0284C7", "btn_bg": "#E0F2FE", "custom_btn_shape": True, "hud_scan": True, "fx": {"quantum_mecha_btn": True}, "tab_custom_draw": True, "tab_fx": "quantum_mecha_tab", "tab_pos": "top", "tab_align": "left", "step1": {"bg": "#E0F2FE", "hover": "#BAE6FD", "fg": "#0369A1", "sub": "#0284C7", "bd": "#0284C7"}, "step2": {"bg": "#EDE9FE", "hover": "#DDD6FE", "fg": "#5B21B6", "sub": "#7C3AED", "bd": "#7C3AED"}, "step3": {"bg": "#CCFBF1", "hover": "#99F6E4", "fg": "#0F766E", "sub": "#0D9488", "bd": "#0D9488"}, "step4": {"bg": "#0284C7", "hover": "#0369A1", "fg": "#FFFFFF", "sub": "#E0F2FE", "bd": "#0369A1"}, "zone_in": {"bg": "#E0F2FE", "hover": "#BAE6FD", "fg": "#0369A1", "sub": "#0284C7", "bd": "#0284C7"}, "zone_out": {"bg": "#CCFBF1", "hover": "#99F6E4", "fg": "#0F766E", "sub": "#0D9488", "bd": "#0D9488"}, "extra_qss": f'QTabBar::tab {{ padding: 4px 10px; margin-right: 2px; }} QFrame#Card {{ background-color: #FFFFFF; background-image: url("{_G_LT}"); border: 1.5px solid #BAE6FD; }}'}),
+}
+
+# -*- coding: utf-8 -*-
+"""
+星际赛博：反相霓虹 + 全息网格，双模（暗夜霓虹 / 晨曦全息）。
+导出契约（与其它主题一致）：底部导出 THEME_PACKS = {"主题名": (是否深色bool, 配置dict)}，
+由「主题外观」审核通过后注册，无需 setup(app)。
+"""
+from _UI引擎 import ensure_grid_tile
+_C_DK = ensure_grid_tile("cyber_dk", (168, 85, 247, 16), 32, (0, 245, 212, 48), True)
+_C_LT = ensure_grid_tile("cyber_lt", (99, 102, 241, 15), 32, (0, 245, 212, 45), True)
+
+CYBER_DARK = {
+    # --- [静态配色与形状区] ---
+    "dark": True, "bg": "#070913", "card": "#0E1224", "fg": "#F3E8FF", "sub": "#94A3B8",
+    "border": "#2E1A47", "accent": "#00F5D4", "btn_bg": "#151933", "btn_hover": "#1F254A", "btn_pressed": "#0B0E1F",
+    "card_radius": 6, "btn_radius": 5, "border_width": 1.5, "switch_shape": "pill", # --- [动效引擎参数区] ---
+    "fx": { "pulse_speed": 1.38, "btn_gloss": True, "cyber_fx": True, },
+    "btn_grad": ["#1E1B4B", "#0F2942"],
+    "zone_in":  {"bg": "#141836", "hover": "#1D234D", "fg": "#C4B5FD", "sub": "#A855F7", "bd": "#8B5CF6"},
+    "zone_out": {"bg": "#082426", "hover": "#0D3638", "fg": "#6EE7B7", "sub": "#00F5D4", "bd": "#10B981"},
+    "zone_mid": {"bg": "#0B1F38", "hover": "#112E52", "fg": "#7DD3FC", "sub": "#38BDF8", "bd": "#0284C7"},
+    "zone_warn":{"bg": "#2E1020", "hover": "#45162F", "fg": "#FDA4AF", "sub": "#FB7185", "bd": "#F43F5E"},
+    "step1":      {"bg": "#161B3B", "hover": "#212854", "fg": "#DDD6FE", "sub": "#A855F7", "bd": "#8B5CF6"},
+    "step1_warn": {"bg": "#2E1020", "hover": "#45162F", "fg": "#FDA4AF", "sub": "#FB7185", "bd": "#F43F5E"},
+    "step2":      {"bg": "#0D213B", "hover": "#143157", "fg": "#BAE6FD", "sub": "#38BDF8", "bd": "#0EA5E9"},
+    "step2_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step3":      {"bg": "#082926", "hover": "#0E3D39", "fg": "#A7F3D0", "sub": "#00F5D4", "bd": "#10B981"},
+    "step3_warn": {"bg": "#BE123C", "hover": "#E11D48", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#FB7185"},
+    "step4":      {"bg": "#0E2E3D", "hover": "#144257", "fg": "#ECFEFF", "sub": "#00F5D4", "bd": "#00F5D4"},
+    "step4_warn": {"bg": "#B91C1C", "hover": "#DC2626", "fg": "#FFFFFF", "sub": "#FEE2E2", "bd": "#F87171"},
+    "extra_qss": f"""
+        QTabWidget::pane {{ border: 1.5px solid #3B1F63; border-top: 2px solid #00F5D4; border-radius: 6px; background-color: #0B0E1D; background-image: url("{_C_DK}"); background-repeat: repeat; }}
+        QTabBar::tab {{ border: 1px solid #2E1A47; border-bottom: none; border-top-left-radius: 5px; border-top-right-radius: 5px; margin-right: 4px; padding: 4px 12px; background-color: #0B0E1D; color: #94A3B8; }}
+        QTabBar::tab:hover {{ border-color: #A855F7; color: #E9D5FF; background-color: #161A36; }}
+        QTabBar::tab:selected {{ border: 1.5px solid #00F5D4; border-bottom: 2px solid #0B0E1D; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1E1B4B, stop:1 #0D2F3B); color: #00F5D4; font-weight: bold; }}
+        QGroupBox {{ border: 1px solid #3B1F63; border-top: 2px solid #A855F7; border-radius: 6px; background-color: #0E1224; background-image: url("{_C_DK}"); background-repeat: repeat; }}
+        QGroupBox::title {{ color: #00F5D4; border-left: 3px solid #A855F7; padding-left: 6px; padding-right: 6px; font-weight: bold; }}
+        QPushButton {{ border: 1px solid #3B1F63; border-radius: 5px; background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #181C38, stop:1 #10152B); }}
+        QPushButton:hover {{ border-color: #00F5D4; color: #00F5D4; background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #22264D, stop:1 #122B38); }}
+        QTableWidget, QPlainTextEdit {{ gridline-color: #1E1B3A; }}
+        QHeaderView::section {{ border: none; border-bottom: 1.5px solid #A855F7; background-color: #0B0F21; color: #00F5D4; }}
+    """
+}
+
+CYBER_LIGHT = {
+    # --- [静态配色与形状区] ---
+    "dark": False, "bg": "#EEF2FF", "card": "#F8FAFC", "fg": "#1E1B4B", "sub": "#4F46E5",
+    "border": "#A5B4FC", "accent": "#6366F1", "btn_bg": "#EEF2FF", "btn_hover": "#E0E7FF", "btn_pressed": "#C7D2FE",
+    "card_radius": 6, "btn_radius": 5, "border_width": 1.4, "switch_shape": "pill", # --- [动效引擎参数区] ---
+    "fx": { "pulse_speed": 1.32, "btn_gloss": True, "cyber_fx": True, },
+    "btn_grad": ["#E0E7FF", "#CFFAFE"],
+    "zone_in":  {"bg": "#EEF2FF", "hover": "#E0E7FF", "fg": "#3730A3", "sub": "#4F46E5", "bd": "#6366F1"},
+    "zone_out": {"bg": "#ECFDF5", "hover": "#D1FAE5", "fg": "#065F46", "sub": "#059669", "bd": "#10B981"},
+    "zone_mid": {"bg": "#ECFEFF", "hover": "#CFFAFE", "fg": "#155E75", "sub": "#0891B2", "bd": "#06B6D4"},
+    "zone_warn":{"bg": "#FFF1F2", "hover": "#FFE4E6", "fg": "#9F1239", "sub": "#E11D48", "bd": "#F43F5E"},
+    "step1":      {"bg": "#EEF2FF", "hover": "#E0E7FF", "fg": "#3730A3", "sub": "#4F46E5", "bd": "#6366F1"},
+    "step1_warn": {"bg": "#FFF1F2", "hover": "#FFE4E6", "fg": "#9F1239", "sub": "#E11D48", "bd": "#F43F5E"},
+    "step2":      {"bg": "#ECFEFF", "hover": "#CFFAFE", "fg": "#155E75", "sub": "#0891B2", "bd": "#06B6D4"},
+    "step2_warn": {"bg": "#BE123C", "hover": "#9F1239", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#881337"},
+    "step3":      {"bg": "#ECFDF5", "hover": "#D1FAE5", "fg": "#065F46", "sub": "#059669", "bd": "#10B981"},
+    "step3_warn": {"bg": "#BE123C", "hover": "#9F1239", "fg": "#FFFFFF", "sub": "#FFE4E6", "bd": "#881337"},
+    "step4":      {"bg": "#4F46E5", "hover": "#4338CA", "fg": "#FFFFFF", "sub": "#E0E7FF", "bd": "#06B6D4"},
+    "step4_warn": {"bg": "#DC2626", "hover": "#B91C1C", "fg": "#FFFFFF", "sub": "#FEE2E2", "bd": "#991B1B"},
+    "extra_qss": f"""
+        QTabWidget::pane {{ border: 1.5px solid #A5B4FC; border-top: 2px solid #6366F1; border-radius: 6px; background-color: #F8FAFC; background-image: url("{_C_LT}"); background-repeat: repeat; }}
+        QTabBar::tab {{ border: 1px solid #C7D2FE; border-bottom: none; border-top-left-radius: 5px; border-top-right-radius: 5px; margin-right: 4px; padding: 4px 12px; background-color: #E0E7FF; color: #4338CA; }}
+        QTabBar::tab:hover {{ border-color: #6366F1; color: #312E81; }}
+        QTabBar::tab:selected {{ border: 1.5px solid #6366F1; border-bottom: 2px solid #F8FAFC; background-color: #F8FAFC; color: #4F46E5; font-weight: bold; }}
+        QGroupBox {{ border: 1px solid #A5B4FC; border-top: 2px solid #06B6D4; border-radius: 6px; background-color: #F8FAFC; background-image: url("{_C_LT}"); background-repeat: repeat; }}
+        QGroupBox::title {{ color: #4338CA; border-left: 3px solid #6366F1; padding-left: 6px; padding-right: 6px; font-weight: bold; }}
+        QHeaderView::section {{ border-bottom: 1.5px solid #6366F1; color: #3730A3; }}
+    """
+}
+
+THEME_PACKS = {
+    "星际赛博·暗夜霓虹": (True, CYBER_DARK),
+    "星际赛博·晨曦全息": (False, CYBER_LIGHT),
+}
+
